@@ -20,7 +20,8 @@ import {
   Heart,
   MoreVertical
 } from 'lucide-react';
-import { resolvePlayableVideoUrl, FALLBACK_VIDEOS } from '../lib/mediaStorage';
+import { resolvePlayableVideoUrl } from '../lib/mediaStorage';
+import { deduplicatePosts } from '../lib/postUtils';
 
 export interface ShortVideoItem {
   id: string;
@@ -53,90 +54,6 @@ interface ShortsFeedProps {
   subscribedCreators?: Set<string>;
 }
 
-// YouTube-quality sample shorts
-const DEFAULT_SHORTS: ShortVideoItem[] = [
-  {
-    id: 'short_robot_lifelike',
-    title: "China's Lifelike Robot Face Will Make You Question Everything.",
-    creator: {
-      id: 'u_startup_vault',
-      name: 'Startup Vault Clips',
-      handle: '@Startup-Vault-Clips',
-      avatar: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=150&auto=format&fit=crop&q=80',
-    },
-    videoUrl: FALLBACK_VIDEOS.portrait,
-    thumbnailUrl: 'https://images.unsplash.com/photo-1546776310-eef45dd6d63c?w=800&auto=format&fit=crop&q=80',
-    likesCount: 1024,
-    commentsCount: 445,
-    sharesCount: 182,
-    musicTitle: 'Original Audio - Startup Vault',
-  },
-  {
-    id: 'short_novacine_marvel',
-    title: "Marvel has always done a good job of hiding the plot of their movies in trailers vs actual movie",
-    creator: {
-      id: 'u_novacine',
-      name: 'NovaCine',
-      handle: '@NovaCine',
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-    },
-    videoUrl: FALLBACK_VIDEOS.creative,
-    thumbnailUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=800&auto=format&fit=crop&q=80',
-    likesCount: 31200,
-    commentsCount: 1240,
-    sharesCount: 4890,
-    musicTitle: 'Epic Trailer Themes • Hans Zimmer Tribute',
-  },
-  {
-    id: 'short_pink_sand',
-    title: "A beach with pink sand at sunset ✨ Nothing compares to this view",
-    creator: {
-      id: 'u_clover',
-      name: 'Clover',
-      handle: '@clover',
-      avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
-    },
-    videoUrl: FALLBACK_VIDEOS.general,
-    thumbnailUrl: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=800&auto=format&fit=crop&q=80',
-    likesCount: 4890,
-    commentsCount: 89,
-    sharesCount: 320,
-    musicTitle: 'Beach Breeze Lo-Fi • Sunset Vibes',
-  },
-  {
-    id: 'short_gion_kyoto',
-    title: "Spent the evening chasing the golden glow through Gion alleys. Captured on 35mm f/1.4",
-    creator: {
-      id: 'u_visualstories',
-      name: 'Visual Stories',
-      handle: '@visualstories',
-      avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-    },
-    videoUrl: FALLBACK_VIDEOS.landscape,
-    thumbnailUrl: 'https://images.unsplash.com/photo-1503899036084-c55cdd92da26?w=800&auto=format&fit=crop&q=80',
-    likesCount: 14500,
-    commentsCount: 348,
-    sharesCount: 910,
-    musicTitle: 'Kyoto Memories • Acoustic Guitar',
-  },
-  {
-    id: 'short_neon_cyberpunk',
-    title: "Late night drive through Neo Tokyo neon rain 🏎️💨 cyberpunk aesthetic",
-    creator: {
-      id: 'u_tech',
-      name: 'Tech Chronicles',
-      handle: '@TechChronicles',
-      avatar: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=150&auto=format&fit=crop&q=80',
-    },
-    videoUrl: FALLBACK_VIDEOS.tech,
-    thumbnailUrl: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80',
-    likesCount: 22800,
-    commentsCount: 612,
-    sharesCount: 3420,
-    musicTitle: 'Synthwave Night Runner • 80s Retro',
-  }
-];
-
 function formatCount(num: number): string {
   if (num >= 1000000) {
     return (num / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
@@ -155,9 +72,10 @@ export const ShortsFeed: React.FC<ShortsFeedProps> = ({
   onSubscribeToggle,
   subscribedCreators = new Set()
 }) => {
-  // Combine user-created short video posts with our seed shorts
+  // Only real user-created short video posts - purely organic growth
   const allShorts: ShortVideoItem[] = useMemo(() => {
-    const userShorts: ShortVideoItem[] = posts
+    const cleanPosts = deduplicatePosts(posts);
+    const userShorts: ShortVideoItem[] = cleanPosts
       .filter((p) => (p.isShort === true || p.type === 'short') && p.videoUrl)
       .map((p) => ({
         id: p.id,
@@ -176,12 +94,13 @@ export const ShortsFeed: React.FC<ShortsFeedProps> = ({
         musicTitle: 'Original audio - ' + p.author.username,
       }));
 
-    // Use real user shorts if any exist, otherwise fallback to defaults
-    const combined = userShorts.length > 0 ? userShorts : DEFAULT_SHORTS;
     const seen = new Set<string>();
-    return combined.filter((s) => {
+    const seenVideos = new Set<string>();
+    return userShorts.filter((s) => {
       if (seen.has(s.id)) return false;
+      if (s.videoUrl && seenVideos.has(s.videoUrl)) return false;
       seen.add(s.id);
+      if (s.videoUrl) seenVideos.add(s.videoUrl);
       return true;
     });
   }, [posts]);
@@ -371,7 +290,19 @@ export const ShortsFeed: React.FC<ShortsFeedProps> = ({
     setCommentText('');
   };
 
-  if (!currentShort) return null;
+  if (!currentShort) {
+    return (
+      <div className="w-full h-[calc(100vh-3.5rem)] flex flex-col items-center justify-center bg-black text-white p-6 text-center">
+        <div className="w-16 h-16 rounded-full bg-neutral-900 border border-neutral-800 flex items-center justify-center mb-4 text-[#ff0000]">
+          <Play className="w-8 h-8 fill-current ml-0.5" />
+        </div>
+        <h2 className="text-xl font-bold mb-2">No Shorts yet</h2>
+        <p className="text-neutral-400 text-sm max-w-sm">
+          Shorts uploaded by creators will appear here organically.
+        </p>
+      </div>
+    );
+  }
 
   const isLiked = !!likedMap[currentShort.id];
   const isDisliked = !!dislikedMap[currentShort.id];
@@ -483,9 +414,13 @@ export const ShortsFeed: React.FC<ShortsFeedProps> = ({
                   muted={isMuted}
                   playsInline
                   onError={() => {
-                    if (videoRef.current) {
-                      videoRef.current.src = FALLBACK_VIDEOS.portrait;
-                      videoRef.current.load();
+                    // If video fails and is an upload, attempt the dedicated HTTP 206 stream endpoint
+                    if (videoRef.current && currentShort.videoUrl?.includes('/uploads/')) {
+                      const filename = currentShort.videoUrl.split('/uploads/')[1];
+                      if (filename) {
+                        videoRef.current.src = `/api/media/stream/${filename}`;
+                        videoRef.current.load();
+                      }
                     }
                   }}
                   className="w-full h-full object-cover pointer-events-none"

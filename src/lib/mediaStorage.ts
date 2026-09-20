@@ -5,13 +5,13 @@ const DB_NAME = 'BuvakiMediaCache';
 const STORE_NAME = 'media_blobs';
 const DB_VERSION = 1;
 
-// Guaranteed 100% working, fast, CORS-free local MP4 streams with Range request support
+// No mock or test videos - organic community growth
 export const FALLBACK_VIDEOS = {
-  landscape: '/sample-videos/landscape.mp4',
-  portrait: '/sample-videos/portrait.mp4',
-  creative: '/sample-videos/creative.mp4',
-  tech: '/sample-videos/tech.mp4',
-  general: '/sample-videos/general.mp4'
+  landscape: '',
+  portrait: '',
+  creative: '',
+  tech: '',
+  general: ''
 };
 
 function openMediaDB(): Promise<IDBDatabase> {
@@ -91,12 +91,10 @@ export async function getLocalMediaBlob(id: string): Promise<Blob | null> {
  */
 export async function resolvePlayableVideoUrl(
   videoUrl?: string,
-  orientation: 'landscape' | 'portrait' | 'auto' = 'auto'
+  _orientation: 'landscape' | 'portrait' | 'auto' = 'auto'
 ): Promise<string> {
-  const fallback = orientation === 'portrait' ? FALLBACK_VIDEOS.portrait : FALLBACK_VIDEOS.landscape;
-
   if (!videoUrl || !videoUrl.trim()) {
-    return fallback;
+    return '';
   }
 
   const trimmed = videoUrl.trim();
@@ -117,7 +115,19 @@ export async function resolvePlayableVideoUrl(
         console.warn('Could not create object URL for local blob:', e);
       }
     }
-    return fallback;
+    // Attempt recovery from server vault
+    try {
+      const res = await fetch('/api/media/verify-integrity', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ videoUrl: trimmed }),
+      });
+      const data = await res.json();
+      if (data.valid && data.url) {
+        return data.url;
+      }
+    } catch {}
+    return '';
   }
 
   // 3. If blob: URL (which can expire across page reloads / sessions)
@@ -131,16 +141,19 @@ export async function resolvePlayableVideoUrl(
     } catch {
       // Blob expired or revoked
     }
-    return fallback;
-  }
-
-  // 4. If broken sample domains (gtv-videos-bucket, mixkit, etc.), redirect immediately to reliable local stream
-  if (
-    trimmed.includes('mixkit.co') ||
-    trimmed.includes('gtv-videos-bucket') ||
-    trimmed.includes('commondatastorage.googleapis.com')
-  ) {
-    return fallback;
+    // Attempt recovery from server vault
+    try {
+      const res = await fetch('/api/media/verify-integrity', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ videoUrl: trimmed }),
+      });
+      const data = await res.json();
+      if (data.valid && data.url) {
+        return data.url;
+      }
+    } catch {}
+    return '';
   }
 
   return trimmed;

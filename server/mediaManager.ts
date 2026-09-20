@@ -302,15 +302,6 @@ export function setupMediaRoutes(app: express.Express) {
 
       // 2. If videoUrl is an external web url
       if (videoUrl && (videoUrl.startsWith('http://') || videoUrl.startsWith('https://'))) {
-        if (videoUrl.includes('commondatastorage.googleapis.com') || videoUrl.includes('mixkit.co')) {
-          const isPortrait = videoUrl.includes('portrait') || videoUrl.includes('short');
-          return res.json({
-            valid: true,
-            repaired: true,
-            status: 'repaired_from_sample',
-            url: isPortrait ? '/sample-videos/portrait.mp4' : '/sample-videos/landscape.mp4',
-          });
-        }
         return res.json({
           valid: true,
           status: 'external_intact',
@@ -319,31 +310,29 @@ export function setupMediaRoutes(app: express.Express) {
       }
 
       // 3. If videoUrl was an expired local-media or blob or missing: search for owner's registered asset
-      if (userId) {
-        const userAssets = Array.from(mediaRegistry.values())
-          .filter((item) => item.ownerId === userId && item.status === 'active')
-          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      const userAssets = Array.from(mediaRegistry.values())
+        .filter((item) => (userId ? item.ownerId === userId : true) && item.status === 'active')
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
-        // Match by postId if available
-        let matched = postId ? userAssets.find((a) => a.postId === postId) : undefined;
-        
-        // Otherwise match by most recent asset
-        if (!matched && userAssets.length > 0) {
-          matched = userAssets[0];
-        }
+      // Match by postId if available
+      let matched = postId ? userAssets.find((a) => a.postId === postId) : undefined;
+      
+      // Otherwise match by most recent asset
+      if (!matched && userAssets.length > 0) {
+        matched = userAssets[0];
+      }
 
-        if (matched) {
-          const filename = matched.filename;
-          const exists = fs.existsSync(path.join(uploadsDir, filename)) || fs.existsSync(path.join(publicUploadsDir, filename));
-          if (exists) {
-            return res.json({
-              valid: true,
-              repaired: true,
-              status: 'repaired_from_vault',
-              url: matched.url,
-              mediaId: matched.mediaId,
-            });
-          }
+      if (matched) {
+        const filename = matched.filename;
+        const exists = fs.existsSync(path.join(uploadsDir, filename)) || fs.existsSync(path.join(publicUploadsDir, filename));
+        if (exists) {
+          return res.json({
+            valid: true,
+            repaired: true,
+            status: 'repaired_from_vault',
+            url: matched.url,
+            mediaId: matched.mediaId,
+          });
         }
       }
 

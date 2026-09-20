@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import { 
   User as UserIcon, 
   ChevronRight, 
@@ -38,6 +38,8 @@ import {
   AtSign
 } from 'lucide-react';
 import { Post, User } from '../types';
+import { formatRealTimestamp } from '../lib/timeUtils';
+import { deduplicatePosts } from '../lib/postUtils';
 import { dbSaveUserProfile } from '../lib/firebase';
 import { PRESET_INTERESTS, getGenericAvatarByGender } from './OnboardingFlow';
 
@@ -101,6 +103,9 @@ export const YouPage: React.FC<YouPageProps> = ({
   const [channelSearchOpen, setChannelSearchOpen] = useState(false);
   const [channelSearchQuery, setChannelSearchQuery] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Clean deduplicated user posts
+  const cleanUserPosts = useMemo(() => deduplicatePosts(userPosts), [userPosts]);
 
   // Sync profile details from currentUser
   const displayName = currentUser?.username || 'Buvaki story';
@@ -218,7 +223,7 @@ export const YouPage: React.FC<YouPageProps> = ({
         isFirstTimeUser: false,
       };
 
-      await dbSaveUserProfile(updatedUser);
+      await dbSaveUserProfile(updatedUser, currentUser);
       if (onUpdateUser) {
         onUpdateUser(updatedUser);
       }
@@ -1149,6 +1154,56 @@ export const YouPage: React.FC<YouPageProps> = ({
           {channelTab === 'videos' && (
             <div className="mt-6">
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-6">
+                {/* User's uploaded videos */}
+                {cleanUserPosts
+                  .filter((p) => (p.type === 'video' || p.isLong || p.videoUrl) && (channelSearchQuery ? p.title.toLowerCase().includes(channelSearchQuery.toLowerCase()) : true))
+                  .map((post) => (
+                    <div
+                      key={post.id}
+                      onClick={() => onSelectPost ? onSelectPost(post) : handleOpenVideo(post.title, displayName, post.imageUrl || post.videoUrl || buvakiBanner)}
+                      className="group cursor-pointer flex flex-col"
+                    >
+                      <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-black/5 ring-1 ring-black/5">
+                        {post.imageUrl ? (
+                          <img src={post.imageUrl} alt={post.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" referrerPolicy="no-referrer" />
+                        ) : post.videoUrl ? (
+                          <video src={post.videoUrl} className="w-full h-full object-cover" preload="metadata" />
+                        ) : (
+                          <div className="w-full h-full bg-linear-to-br from-indigo-900 to-purple-900 flex items-center justify-center text-white">
+                            <Play className="w-8 h-8 fill-white" />
+                          </div>
+                        )}
+                        <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 text-white text-[11px] font-medium">
+                          {post.duration || 'Video'}
+                        </div>
+                        <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                          <div className="w-10 h-10 rounded-full bg-black/70 text-white flex items-center justify-center">
+                            <Play className="w-5 h-5 fill-white ml-0.5" />
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-start justify-between gap-2 mt-3 px-0.5">
+                        <div className="min-w-0 flex-1">
+                          <h3 className="text-sm font-semibold text-[#0f0f0f] leading-snug line-clamp-2 group-hover:text-black">
+                            {post.title}
+                          </h3>
+                          <div className="text-xs text-[#606060] mt-1">
+                            <span>{post.score || 0} views</span>
+                            <span className="mx-1">•</span>
+                            <span>{formatRealTimestamp(post.createdAt || post.timestamp)}</span>
+                          </div>
+                        </div>
+                        <button
+                          onClick={(e) => e.stopPropagation()}
+                          className="p-1 rounded-full hover:bg-black/10 text-[#0f0f0f] opacity-0 group-hover:opacity-100 transition-opacity"
+                        >
+                          <MoreVertical className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+
+                {/* Showcase Channel Videos */}
                 {channelVideos
                   .filter(v => channelSearchQuery ? v.title.toLowerCase().includes(channelSearchQuery.toLowerCase()) : true)
                   .map((video) => (
@@ -1204,6 +1259,42 @@ export const YouPage: React.FC<YouPageProps> = ({
           {channelTab === 'shorts' && (
             <div className="mt-6">
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                {/* User's uploaded shorts */}
+                {cleanUserPosts
+                  .filter((p) => (p.isShort || p.type === 'short' || p.tags?.some(t => t.toLowerCase() === '#shorts')) && (channelSearchQuery ? p.title.toLowerCase().includes(channelSearchQuery.toLowerCase()) : true))
+                  .map((post) => (
+                    <div 
+                      key={post.id}
+                      onClick={() => onSelectPost ? onSelectPost(post) : handleOpenVideo(post.title, displayName, post.imageUrl || post.videoUrl || displayAvatar)}
+                      className="group cursor-pointer flex flex-col"
+                    >
+                      <div className="relative aspect-[9/16] w-full rounded-xl overflow-hidden bg-slate-900">
+                        {post.imageUrl ? (
+                          <img
+                            src={post.imageUrl}
+                            alt={post.title}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                            referrerPolicy="no-referrer"
+                          />
+                        ) : post.videoUrl ? (
+                          <video src={post.videoUrl} className="w-full h-full object-cover" preload="metadata" />
+                        ) : (
+                          <div className="w-full h-full bg-linear-to-b from-purple-900 to-slate-900 flex items-center justify-center text-white">
+                            <Play className="w-8 h-8 fill-white" />
+                          </div>
+                        )}
+                        <div className="absolute bottom-2 left-2 right-2 text-white">
+                          <p className="text-xs font-semibold line-clamp-2 drop-shadow">
+                            {post.title}
+                          </p>
+                          <span className="text-[10px] text-white/80 font-medium">
+                            {post.score || 1} views
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+
                 {[1, 2, 3, 4, 5].map((idx) => (
                   <div 
                     key={idx}
@@ -1260,7 +1351,7 @@ export const YouPage: React.FC<YouPageProps> = ({
               <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
                 <div>
                   <h3 className="text-base font-bold text-[#0f0f0f]">
-                    Community Posts ({userPosts.length})
+                    Community Posts ({cleanUserPosts.length})
                   </h3>
                   <p className="text-xs text-[#606060]">Posts and discussions created by {displayName}</p>
                 </div>
@@ -1275,8 +1366,8 @@ export const YouPage: React.FC<YouPageProps> = ({
                 )}
               </div>
 
-              {userPosts && userPosts.length > 0 ? (
-                userPosts.map((post) => (
+              {cleanUserPosts && cleanUserPosts.length > 0 ? (
+                cleanUserPosts.map((post) => (
                   <div
                     key={post.id}
                     onClick={() => onSelectPost && onSelectPost(post)}
@@ -1293,7 +1384,7 @@ export const YouPage: React.FC<YouPageProps> = ({
                         <span className="text-sm font-semibold text-[#0f0f0f] block">
                           {post.author.username || displayName}
                         </span>
-                        <span className="text-xs text-[#606060]">{post.timestamp}</span>
+                        <span className="text-xs text-[#606060]">{formatRealTimestamp(post.createdAt || post.timestamp)}</span>
                       </div>
                     </div>
                     <h4 className="text-base font-bold text-[#0f0f0f] mb-1.5 leading-snug">

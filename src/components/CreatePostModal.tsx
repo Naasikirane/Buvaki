@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { SubBuvaki, Post, User } from '../types';
 import { SectionSelectCard } from './creation/SectionSelectCard';
 import { PostFormatCard, PostFormatType } from './creation/PostFormatCard';
@@ -51,6 +51,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
   const [isUploading, setIsUploading] = useState<boolean>(false);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [uploadStatusText, setUploadStatusText] = useState<string>('');
+  const activeUploadRef = useRef<Promise<any> | null>(null);
 
   // Thumbnails state
   const [autoThumbnail, setAutoThumbnail] = useState<string | null>(null);
@@ -127,18 +128,20 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
         : 'Uploading video...'
     );
 
-    try {
-      const res = await uploadMediaFile(
-        file,
-        currentUser?.id || 'creator',
-        currentUser?.handle || currentUser?.username || 'buvaki_user',
-        selectedSection === 'shorts' ? 'short' : selectedSection === 'longs' ? 'long' : 'video',
-        file.name,
-        (progress) => {
-          setUploadProgress(Math.round(progress));
-        }
-      );
+    const uploadTask = uploadMediaFile(
+      file,
+      currentUser?.id || 'creator',
+      currentUser?.handle || currentUser?.username || 'buvaki_user',
+      selectedSection === 'shorts' ? 'short' : selectedSection === 'longs' ? 'long' : 'video',
+      file.name,
+      (progress) => {
+        setUploadProgress(Math.round(progress));
+      }
+    );
+    activeUploadRef.current = uploadTask;
 
+    try {
+      const res = await uploadTask;
       if (res.success && res.url) {
         setUploadedVideoUrl(res.url);
         setUploadedMediaId(res.mediaId || null);
@@ -207,6 +210,49 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
       const isShort = selectedSection === 'shorts';
       const isLong = selectedSection === 'longs';
 
+      let resolvedVideoUrl = uploadedVideoUrl;
+      let resolvedMediaId = uploadedMediaId;
+
+      // 1. If an upload is still ongoing, await it!
+      if (!resolvedVideoUrl && activeUploadRef.current) {
+        try {
+          const res = await activeUploadRef.current;
+          if (res?.success && res.url) {
+            resolvedVideoUrl = res.url;
+            resolvedMediaId = res.mediaId || null;
+            setUploadedVideoUrl(res.url);
+            setUploadedMediaId(res.mediaId || null);
+          }
+        } catch (waitErr) {
+          console.warn('Error waiting for upload to complete:', waitErr);
+        }
+      }
+
+      // 2. If video file was selected but no URL was obtained yet, upload now!
+      if (videoFile && !resolvedVideoUrl) {
+        setIsUploading(true);
+        setUploadStatusText('Uploading video to server...');
+        try {
+          const res = await uploadMediaFile(
+            videoFile,
+            currentUser?.id || 'creator',
+            currentUser?.handle || currentUser?.username || 'buvaki_user',
+            isShort ? 'short' : isLong ? 'long' : 'video',
+            videoFile.name
+          );
+          if (res.success && res.url) {
+            resolvedVideoUrl = res.url;
+            resolvedMediaId = res.mediaId || null;
+            setUploadedVideoUrl(res.url);
+            setUploadedMediaId(res.mediaId || null);
+          }
+        } catch (uploadErr) {
+          console.error('Failed to upload video:', uploadErr);
+        } finally {
+          setIsUploading(false);
+        }
+      }
+
       const postData: Partial<Post> = {
         subBuvakiId: subId,
         subBuvakiName: chosenSub?.displayName || 'b/general',
@@ -221,9 +267,15 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
       };
 
       if (isLong || isShort || postFormat === 'video') {
-        postData.videoUrl =
-          uploadedVideoUrl || videoUrlInput || videoPreviewUrl || undefined;
-        postData.mediaId = uploadedMediaId || undefined;
+        const finalUrl = videoUrlInput.trim() || resolvedVideoUrl;
+        if (!finalUrl || finalUrl.startsWith('blob:')) {
+          alert('Video is still uploading. Please wait a few seconds and try again.');
+          setIsSaving(false);
+          return;
+        }
+
+        postData.videoUrl = finalUrl;
+        postData.mediaId = resolvedMediaId || undefined;
         postData.imageUrl = selectedThumbnail || autoThumbnail || undefined;
         if (isShort && !postData.tags?.includes('#Shorts')) {
           postData.tags = ['#Shorts', ...(postData.tags || [])];

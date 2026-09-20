@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { resolvePlayableVideoUrl, FALLBACK_VIDEOS } from '../lib/mediaStorage';
+import { resolvePlayableVideoUrl } from '../lib/mediaStorage';
 
 interface BuvakiVideoPlayerProps {
   src: string;
@@ -40,19 +40,10 @@ export const BuvakiVideoPlayer: React.FC<BuvakiVideoPlayerProps> = ({
   title,
   onTap
 }) => {
-  const fallback = isShort ? FALLBACK_VIDEOS.portrait : FALLBACK_VIDEOS.landscape;
-
   // Determine synchronous initial src if possible to avoid empty/flickering initial states
   const getInitialSource = (): string => {
-    if (!src || !src.trim()) return fallback;
+    if (!src || !src.trim()) return '';
     const trimmed = src.trim();
-    if (
-      trimmed.includes('gtv-videos-bucket') || 
-      trimmed.includes('commondatastorage.googleapis.com') ||
-      trimmed.includes('mixkit.co')
-    ) {
-      return fallback;
-    }
     if (trimmed.startsWith('/') || trimmed.startsWith('blob:') || trimmed.startsWith('http')) {
       return trimmed;
     }
@@ -60,8 +51,8 @@ export const BuvakiVideoPlayer: React.FC<BuvakiVideoPlayerProps> = ({
   };
 
   const [resolvedSrc, setResolvedSrc] = useState<string>(getInitialSource);
-  const [hasFallbackApplied, setHasFallbackApplied] = useState<boolean>(false);
   const [retryAttempted, setRetryAttempted] = useState<boolean>(false);
+  const [hasError, setHasError] = useState<boolean>(false);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   // If this is a YouTube URL, render embedded player
@@ -88,23 +79,14 @@ export const BuvakiVideoPlayer: React.FC<BuvakiVideoPlayerProps> = ({
 
     async function resolveSource() {
       if (!src || !src.trim()) {
-        setResolvedSrc(fallback);
+        setResolvedSrc('');
         return;
       }
 
       const trimmed = src.trim();
-      if (
-        trimmed.includes('gtv-videos-bucket') || 
-        trimmed.includes('commondatastorage.googleapis.com') ||
-        trimmed.includes('mixkit.co')
-      ) {
-        setResolvedSrc(fallback);
-        return;
-      }
-
       const validUrl = await resolvePlayableVideoUrl(trimmed, isShort ? 'portrait' : 'landscape');
       if (!isCancelled) {
-        setResolvedSrc(validUrl || fallback);
+        setResolvedSrc(validUrl || trimmed);
       }
     }
 
@@ -113,9 +95,9 @@ export const BuvakiVideoPlayer: React.FC<BuvakiVideoPlayerProps> = ({
     return () => {
       isCancelled = true;
     };
-  }, [src, isShort, fallback]);
+  }, [src, isShort]);
 
-  // Robust video error recovery with automatic streaming endpoint switch and fallback
+  // Robust video error recovery with automatic streaming endpoint switch (no fake test videos)
   const handleVideoError = () => {
     // 1. If it's a server upload, try the dedicated HTTP 206 streaming route
     if (!retryAttempted && resolvedSrc && (resolvedSrc.startsWith('/uploads/') || resolvedSrc.includes('/uploads/'))) {
@@ -135,21 +117,10 @@ export const BuvakiVideoPlayer: React.FC<BuvakiVideoPlayerProps> = ({
       }
     }
 
-    // 2. Only switch to fallback if primary attempts fail
-    if (!hasFallbackApplied && resolvedSrc !== fallback) {
-      setHasFallbackApplied(true);
-      setResolvedSrc(fallback);
-      if (videoRef.current) {
-        videoRef.current.src = fallback;
-        videoRef.current.load();
-        if (autoPlay) {
-          videoRef.current.play().catch(() => {});
-        }
-      }
-    }
+    setHasError(true);
   };
 
-  const activeSrc = resolvedSrc || fallback;
+  const activeSrc = resolvedSrc || src;
 
   return (
     <div 
@@ -158,19 +129,25 @@ export const BuvakiVideoPlayer: React.FC<BuvakiVideoPlayerProps> = ({
         if (onTap) onTap();
       }}
     >
-      <video
-        ref={videoRef}
-        src={activeSrc}
-        poster={poster}
-        autoPlay={autoPlay}
-        loop={loop}
-        muted={muted}
-        controls={controls}
-        playsInline={playsInline}
-        preload="metadata"
-        onError={handleVideoError}
-        className={`w-full h-full object-contain bg-black ${className}`}
-      />
+      {activeSrc ? (
+        <video
+          ref={videoRef}
+          src={activeSrc}
+          poster={poster}
+          autoPlay={autoPlay}
+          loop={loop}
+          muted={muted}
+          controls={controls}
+          playsInline={playsInline}
+          preload="metadata"
+          onError={handleVideoError}
+          className={`w-full h-full object-contain bg-black ${className}`}
+        />
+      ) : hasError ? (
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-neutral-400 p-4 text-center">
+          <p className="text-sm">Video unavailable</p>
+        </div>
+      ) : null}
     </div>
   );
 };

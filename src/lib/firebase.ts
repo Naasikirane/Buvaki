@@ -49,6 +49,7 @@ import {
 import firebaseConfig from '../../firebase-applet-config.json';
 import { Post, SubBuvaki, Comment, ChatMessage, User, ChatChannel } from '../types';
 import { autoIndexer } from './indexer';
+import { deduplicatePosts } from './postUtils';
 import { SEED_POSTS, SEED_SUB_BUVAKIS, SEED_CHANNELS, SEED_MESSAGES, SEED_COMMENTS, CURRENT_USER } from '../data/mockData';
 
 // Helper to recursively remove undefined properties before sending to Firestore
@@ -229,6 +230,9 @@ export const ensureSeeded = async () => {
     if (typeof window !== 'undefined') {
       sessionStorage.setItem('buvaki_seeded_session', 'true');
     }
+
+    // Always run account deduplication and profile synchronization pass
+    dbDeduplicateAllUserAccounts().catch(console.warn);
   } catch (err) {
     console.warn('Firebase seeding notice (operating with local state):', err);
   }
@@ -279,6 +283,25 @@ export const isMockOrTestPostId = (id: string): boolean => {
   return false;
 };
 
+export const isUnauthenticatedProfile = (userOrAuthor?: { id?: string; username?: string; handle?: string } | null): boolean => {
+  if (!userOrAuthor) return false;
+  const id = userOrAuthor.id || '';
+  const username = (userOrAuthor.username || '').toLowerCase();
+  const handle = (userOrAuthor.handle || '').toLowerCase();
+  return (
+    id === 'u_user_me' ||
+    id === 'u_guest_creator' ||
+    id === 'vN9ZIpTkaKaYyjV6G5mcddjn8Vj2' ||
+    username.includes('mayalin') ||
+    username.includes('maya lin') ||
+    handle.includes('mayalin') ||
+    username === 'clover' ||
+    handle.includes('clover') ||
+    username.includes('buvaki creator') ||
+    handle.includes('creator')
+  );
+};
+
 export const subscribeToPosts = (onData: (posts: Post[]) => void) => {
   const q = collection(db, 'posts');
   return onSnapshot(q, (snapshot) => {
@@ -290,12 +313,18 @@ export const subscribeToPosts = (onData: (posts: Post[]) => void) => {
           ...data,
         } as Post;
       })
-      .filter((p) => !isMockOrTestPostId(p.id));
+      .filter((p) => {
+        if (isMockOrTestPostId(p.id)) return false;
+        if (isUnauthenticatedProfile(p.author)) return false;
+        if (p.authorId && isUnauthenticatedProfile({ id: p.authorId })) return false;
+        return true;
+      });
     
     // Auto-index all posts, shorts, and longs immediately
-    list.forEach((post) => autoIndexer.indexPost(post));
+    const cleanList = deduplicatePosts(list);
+    cleanList.forEach((post) => autoIndexer.indexPost(post));
 
-    onData(list);
+    onData(cleanList);
   }, (err) => {
     handleFirestoreError(err, OperationType.LIST, 'posts');
   });
@@ -376,9 +405,9 @@ export const subscribeToUserMemberships = (userId: string, onData: (subIds: stri
 
 // MUTATION FUNCTIONS
 
-export const dbCreatePost = async (postData: Omit<Post, 'id' | 'score' | 'commentCount' | 'timestamp' | 'userVote'> & { userVote?: 'up' | 'down' | null }) => {
+export const dbCreatePost = async (postData: Omit<Post, 'score' | 'commentCount' | 'timestamp' | 'userVote'> & { userVote?: 'up' | 'down' | null; id?: string }) => {
   const now = new Date();
-  const id = 'post_' + now.getTime();
+  const id = postData.id || ('post_' + now.getTime());
   const nowIso = now.toISOString();
   const postRef = doc(db, 'posts', id);
   const authorId = postData.authorId || postData.author?.id || 'anonymous_user';
@@ -601,12 +630,197 @@ export const dbToggleJoinSub = async (userId: string, subBuvakiId: string) => {
 
 // USER PROFILE & REAL AUTHENTICATION HELPERS
 
-export const dbSaveUserProfile = async (user: User) => {
+/**
+ * Synchronizes a user's updated profile across all authored content (posts, shorts, longs, comments)
+ * in Firestore and deletes any lingering duplicate profile documents.
+ */
+export const dbSyncUserProfileAcrossDatabase = async (
+  updatedUser: User,
+  previousUser?: User | null
+): Promise<User> => {
+  const authorData = {
+    id: updatedUser.id,
+    username: updatedUser.username,
+    handle: updatedUser.handle,
+    avatar: updatedUser.avatar,
+    bio: updatedUser.bio || '',
+    karma: updatedUser.karma ?? 100,
+    badges: updatedUser.badges || [],
+    status: updatedUser.status || 'online',
+    statusText: updatedUser.statusText || '',
+    joinedDate: updatedUser.joinedDate || 'Today',
+  };
+
+  // Collect all known IDs and aliases for this user to ensure complete synchronization
+  const idsToMatch = new Set<string>([updatedUser.id]);
+  const handlesToMatch = new Set<string>();
+  if (updatedUser.handle) {
+    handlesToMatch.add(updatedUser.handle.toLowerCase().replace(/^@/, ''));
+  }
+  if (previousUser) {
+    if (previousUser.id) idsToMatch.add(previousUser.id);
+    if (previousUser.handle) {
+      handlesToMatch.add(previousUser.handle.toLowerCase().replace(/^@/, ''));
+    }
+  }
+  if (updatedUser.email) {
+    const cleanEmail = updatedUser.email.toLowerCase().replace(/[^a-z0-9_]/g, '');
+    idsToMatch.add(`user_${cleanEmail}`);
+    idsToMatch.add(`user_email_${cleanEmail}`);
+    const emailPrefix = updatedUser.email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '');
+    idsToMatch.add(`user_email_${emailPrefix}`);
+    handlesToMatch.add(emailPrefix);
+  }
+
+  // 1. Update all posts in Firestore authored by this user
+  try {
+    const postsSnap = await getDocs(collection(db, 'posts'));
+    const updates: Promise<any>[] = [];
+    postsSnap.forEach((pDoc) => {
+      const p = pDoc.data();
+      const pAuthorId = p.authorId || p.author?.id;
+      const pAuthorHandle = (p.author?.handle || '').toLowerCase().replace(/^@/, '');
+
+      const isMatch =
+        (pAuthorId && idsToMatch.has(pAuthorId)) ||
+        (pAuthorHandle && handlesToMatch.has(pAuthorHandle));
+
+      if (isMatch) {
+        updates.push(
+          updateDoc(doc(db, 'posts', pDoc.id), {
+            authorId: updatedUser.id,
+            author: sanitizeForFirestore(authorData),
+          }).catch((e) => console.warn(`Could not sync post ${pDoc.id}:`, e))
+        );
+      }
+    });
+    await Promise.all(updates);
+  } catch (err) {
+    console.warn('Sync posts author error:', err);
+  }
+
+  // 2. Update all comments in Firestore authored by this user
+  try {
+    const commentsSnap = await getDocs(collection(db, 'comments'));
+    const updates: Promise<any>[] = [];
+    commentsSnap.forEach((cDoc) => {
+      const c = cDoc.data();
+      const cAuthorId = c.authorId || c.author?.id;
+      const cAuthorHandle = (c.author?.handle || '').toLowerCase().replace(/^@/, '');
+
+      const isMatch =
+        (cAuthorId && idsToMatch.has(cAuthorId)) ||
+        (cAuthorHandle && handlesToMatch.has(cAuthorHandle));
+
+      if (isMatch) {
+        updates.push(
+          updateDoc(doc(db, 'comments', cDoc.id), {
+            authorId: updatedUser.id,
+            author: sanitizeForFirestore(authorData),
+          }).catch((e) => console.warn(`Could not sync comment ${cDoc.id}:`, e))
+        );
+      }
+    });
+    await Promise.all(updates);
+  } catch (err) {
+    console.warn('Sync comments author error:', err);
+  }
+
+  // 3. Purge and delete any duplicate profile docs in 'users'
+  try {
+    for (const oldId of idsToMatch) {
+      if (oldId !== updatedUser.id) {
+        await deleteDoc(doc(db, 'users', oldId)).catch(() => {});
+      }
+    }
+  } catch (err) {
+    console.warn('Remove duplicate user docs error:', err);
+  }
+
+  return updatedUser;
+};
+
+/**
+ * Scans all registered user accounts, merges duplicates (e.g. email fallback vs Google UID),
+ * deletes secondary profile documents, and re-links all posts and comments to the primary account.
+ */
+export const dbDeduplicateAllUserAccounts = async (): Promise<void> => {
+  try {
+    const usersSnap = await getDocs(collection(db, 'users'));
+    if (usersSnap.empty) return;
+
+    const allUsers: User[] = usersSnap.docs.map((d) => ({ ...d.data(), id: d.id } as User));
+
+    // Automatically remove any unauthenticated legacy profile documents
+    for (const u of allUsers) {
+      if (isUnauthenticatedProfile(u)) {
+        await deleteDoc(doc(db, 'users', u.id)).catch(() => {});
+      }
+    }
+
+    const emailGroups: Record<string, User[]> = {};
+
+    for (const u of allUsers) {
+      if (u.email) {
+        const normEmail = u.email.trim().toLowerCase();
+        if (!emailGroups[normEmail]) emailGroups[normEmail] = [];
+        emailGroups[normEmail].push(u);
+      }
+    }
+
+    for (const [email, group] of Object.entries(emailGroups)) {
+      if (group.length > 1) {
+        // Choose primary account: prefer standard Firebase Auth UID (not prefixed with 'user_') or with Google provider
+        const primary = group.find((u) => !u.id.startsWith('user_')) || group[0];
+        const duplicates = group.filter((u) => u.id !== primary.id);
+
+        console.log(`Deduplicating accounts for ${email}. Primary: ${primary.id}, Duplicates:`, duplicates.map((d) => d.id));
+
+        // Merge any missing fields into primary
+        let needsSave = false;
+        const merged: User = { ...primary };
+        for (const dup of duplicates) {
+          if (!merged.bio && dup.bio) {
+            merged.bio = dup.bio;
+            needsSave = true;
+          }
+          if ((!merged.avatar || merged.avatar.includes('photo-1535713875002')) && dup.avatar) {
+            merged.avatar = dup.avatar;
+            needsSave = true;
+          }
+          if ((!merged.interests || merged.interests.length === 0) && dup.interests && dup.interests.length > 0) {
+            merged.interests = dup.interests;
+            needsSave = true;
+          }
+        }
+        if (needsSave) {
+          await setDoc(doc(db, 'users', primary.id), sanitizeForFirestore(merged), { merge: true });
+        }
+
+        // Migrate all authored content and remove duplicate documents
+        for (const dup of duplicates) {
+          await dbSyncUserProfileAcrossDatabase(merged, dup);
+          await deleteDoc(doc(db, 'users', dup.id)).catch(() => {});
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Error during dbDeduplicateAllUserAccounts:', err);
+  }
+};
+
+export const dbSaveUserProfile = async (user: User, previousUser?: User | null) => {
   const userRef = doc(db, 'users', user.id);
+  const nowIso = new Date().toISOString();
   await setDoc(userRef, sanitizeForFirestore({
     ...user,
-    updatedAt: new Date().toISOString()
+    updatedAt: nowIso,
   }), { merge: true });
+
+  // Instantly sync author across all posts, shorts, longs, comments and purge duplicate profiles
+  await dbSyncUserProfileAcrossDatabase(user, previousUser).catch((err) => {
+    console.warn('Sync profile across database notice:', err);
+  });
 };
 
 export const dbGetUserProfile = async (userId: string): Promise<User | null> => {
@@ -753,21 +967,50 @@ export const subscribeToAuthState = (onUserChanged: (user: User | null) => void)
   return onAuthStateChanged(auth, async (fbUser) => {
     if (fbUser && !fbUser.isAnonymous) {
       try {
-        const profile = await dbGetUserProfile(fbUser.uid);
+        let profile = await dbGetUserProfile(fbUser.uid);
+
+        // Check if an existing profile was created under an email fallback alias
+        if (!profile && fbUser.email) {
+          const cleanEmail = fbUser.email.toLowerCase().replace(/[^a-z0-9_]/g, '');
+          const fallbackIds = [`user_${cleanEmail}`, `user_email_${cleanEmail}`];
+          for (const fallbackId of fallbackIds) {
+            const oldProfile = await dbGetUserProfile(fallbackId);
+            if (oldProfile) {
+              profile = {
+                ...oldProfile,
+                id: fbUser.uid,
+                email: fbUser.email,
+                isFirstTimeUser: false,
+                isProfileCompleted: true,
+              };
+              await dbSaveUserProfile(profile, oldProfile);
+              await deleteDoc(doc(db, 'users', fallbackId)).catch(() => {});
+              break;
+            }
+          }
+        }
+
         if (profile) {
           const sanitizedProfile: User = {
             ...profile,
+            id: fbUser.uid,
+            email: fbUser.email || profile.email,
             isFirstTimeUser: false,
             isProfileCompleted: true,
           };
           localStorage.setItem('buvaki_user', JSON.stringify(sanitizedProfile));
           onUserChanged(sanitizedProfile);
+
+          // Background synchronization of all authored content
+          dbSyncUserProfileAcrossDatabase(sanitizedProfile).catch(() => {});
           return;
         }
+
         const name = fbUser.displayName || fbUser.email?.split('@')[0] || 'User';
         const cleanHandle = `@${name.toLowerCase().replace(/[^a-z0-9_]/g, '') || 'user'}`;
         const newProfile: User = {
           id: fbUser.uid,
+          email: fbUser.email || undefined,
           username: name,
           handle: cleanHandle,
           avatar: fbUser.photoURL || `https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80`,

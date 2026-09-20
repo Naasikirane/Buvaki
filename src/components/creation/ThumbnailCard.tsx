@@ -43,7 +43,7 @@ export const ThumbnailCard: React.FC<ThumbnailCardProps> = ({
     selectedThumbnailUrl ||
     customThumbnailUrl ||
     autoThumbnailUrl ||
-    '/sample-videos/landscape.mp4';
+    '';
 
   const isAutoSelected = selectedThumbnailUrl === autoThumbnailUrl || (!selectedThumbnailUrl && !customThumbnailUrl);
   const isCustomSelected = selectedThumbnailUrl === customThumbnailUrl && !!customThumbnailUrl;
@@ -54,13 +54,13 @@ export const ThumbnailCard: React.FC<ThumbnailCardProps> = ({
       animate={{ opacity: 1, scale: 1, x: 0 }}
       exit={{ opacity: 0, scale: 0.96, x: -20 }}
       transition={{ duration: 0.22, ease: 'easeOut' }}
-      className="relative w-full max-w-[580px] bg-white rounded-[32px] shadow-2xl shadow-slate-900/15 border border-slate-200/80 overflow-hidden select-none"
+      className="relative w-full max-w-[580px] md:max-w-[840px] lg:max-w-[900px] max-h-[min(92vh,740px)] flex flex-col bg-white rounded-[28px] sm:rounded-[32px] shadow-2xl shadow-slate-900/15 border border-slate-200/80 overflow-hidden select-none transition-all duration-200"
     >
       {/* Left Gradient Strip Accent */}
       <div className="absolute left-0 top-0 bottom-0 w-2.5 bg-gradient-to-b from-[#22c55e] via-[#10b981] to-[#06b6d4]" />
 
       {/* Header */}
-      <div className="relative z-10 flex items-center justify-between pl-8 sm:pl-10 pr-6 pt-6 pb-4 border-b border-slate-100">
+      <div className="relative z-10 shrink-0 flex items-center justify-between pl-8 sm:pl-10 pr-6 pt-5 pb-3.5 border-b border-slate-100 bg-white">
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -72,7 +72,7 @@ export const ThumbnailCard: React.FC<ThumbnailCardProps> = ({
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div>
-            <h3 className="text-xl font-bold text-slate-900 leading-tight">
+            <h3 className="text-lg sm:text-xl font-bold text-slate-900 leading-tight">
               {isShort ? 'Short Thumbnail' : isLong ? 'Long Video Thumbnail' : 'Choose Thumbnail'}
             </h3>
             <p className="text-xs text-slate-500">
@@ -108,8 +108,8 @@ export const ThumbnailCard: React.FC<ThumbnailCardProps> = ({
         }}
       />
 
-      {/* Main Options Grid */}
-      <div className="relative z-10 pl-8 sm:pl-10 pr-6 py-5 max-h-[480px] overflow-y-auto no-scrollbar flex flex-col gap-4">
+      {/* Main Options Area */}
+      <div className="relative z-10 flex-1 overflow-y-auto pl-8 sm:pl-10 pr-6 py-5 no-scrollbar flex flex-col gap-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           {/* 1. AUTO-CAPTURED THUMBNAIL */}
           <div
@@ -245,7 +245,7 @@ export const ThumbnailCard: React.FC<ThumbnailCardProps> = ({
       </div>
 
       {/* Footer */}
-      <div className="relative z-10 flex items-center justify-between pl-8 sm:pl-10 pr-6 py-4 border-t border-slate-100 bg-slate-50/50">
+      <div className="relative z-10 shrink-0 flex items-center justify-between pl-8 sm:pl-10 pr-6 py-3.5 border-t border-slate-100 bg-slate-50/50">
         <button
           type="button"
           onClick={onBack}

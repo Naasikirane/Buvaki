@@ -58,10 +58,12 @@ import {
   dbVote, 
   dbVotePoll, 
   dbSaveUserProfile,
-  isMockOrTestPostId
+  isMockOrTestPostId,
+  isUnauthenticatedProfile
 } from './lib/firebase';
 import { getTimestampEpoch } from './lib/timeUtils';
 import { autoIndexer } from './lib/indexer';
+import { deduplicatePosts } from './lib/postUtils';
 
 import { Flame, Sparkles, TrendingUp, MessageSquare, Compass, Check, SquarePen } from 'lucide-react';
 
@@ -73,6 +75,10 @@ export default function App() {
       try {
         const parsed = JSON.parse(saved);
         if (parsed && parsed.id) {
+          if (isUnauthenticatedProfile(parsed)) {
+            localStorage.removeItem('buvaki_user');
+            return null;
+          }
           return {
             ...parsed,
             isFirstTimeUser: false,
@@ -98,9 +104,15 @@ export default function App() {
       try {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          const valid = parsed.filter(p => !isMockOrTestPostId(p.id));
+          const valid = parsed.filter(p => !isMockOrTestPostId(p.id) && !isUnauthenticatedProfile(p.author) && !(p.authorId && isUnauthenticatedProfile({ id: p.authorId })));
           if (valid.length > 0) {
-            return valid;
+            const clean = deduplicatePosts(valid);
+            try {
+              localStorage.setItem('buvaki_posts', JSON.stringify(clean));
+            } catch {
+              // ignore
+            }
+            return clean;
           }
         }
       } catch (err) {
@@ -175,14 +187,103 @@ export default function App() {
     localStorage.setItem('buvaki_selected_lang', lang.code);
   };
 
+  const currentUserRef = useRef<User | null>(currentUser);
+  useEffect(() => {
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
+
+  const handleUpdateUser = async (updated: User) => {
+    const previous = currentUser;
+    setCurrentUser(updated);
+    try {
+      localStorage.setItem('buvaki_user', JSON.stringify(updated));
+    } catch {
+      // ignore storage errors
+    }
+
+    // Instantly sync author across all posts in React state
+    setPosts((prevPosts) =>
+      prevPosts.map((p) => {
+        const isAuthor =
+          p.authorId === updated.id ||
+          p.author?.id === updated.id ||
+          (previous && (p.authorId === previous.id || p.author?.id === previous.id)) ||
+          (previous?.handle && p.author?.handle?.toLowerCase() === previous.handle.toLowerCase()) ||
+          (updated.handle && p.author?.handle?.toLowerCase() === updated.handle.toLowerCase());
+
+        if (isAuthor) {
+          return {
+            ...p,
+            authorId: updated.id,
+            author: {
+              ...p.author,
+              id: updated.id,
+              username: updated.username,
+              handle: updated.handle,
+              avatar: updated.avatar,
+              bio: updated.bio || p.author.bio,
+            },
+          };
+        }
+        return p;
+      })
+    );
+
+    // Instantly sync author across all comments in React state
+    setCommentsMap((prevMap) => {
+      const nextMap = { ...prevMap };
+      const syncComms = (comms: Comment[]): Comment[] => {
+        return comms.map((c) => {
+          const isAuthor =
+            c.author?.id === updated.id ||
+            (previous && c.author?.id === previous.id) ||
+            (previous?.handle && c.author?.handle?.toLowerCase() === previous.handle.toLowerCase()) ||
+            (updated.handle && c.author?.handle?.toLowerCase() === updated.handle.toLowerCase());
+
+          const updatedC = isAuthor
+            ? {
+                ...c,
+                author: {
+                  ...c.author,
+                  id: updated.id,
+                  username: updated.username,
+                  handle: updated.handle,
+                  avatar: updated.avatar,
+                },
+              }
+            : c;
+
+          if (updatedC.replies && updatedC.replies.length > 0) {
+            return {
+              ...updatedC,
+              replies: syncComms(updatedC.replies),
+            };
+          }
+          return updatedC;
+        });
+      };
+
+      for (const key of Object.keys(nextMap)) {
+        nextMap[key] = syncComms(nextMap[key]);
+      }
+      return nextMap;
+    });
+
+    // Persist and deep-synchronize to Firestore in background
+    try {
+      await dbSaveUserProfile(updated, previous);
+    } catch (err) {
+      console.warn('Error saving and syncing profile:', err);
+    }
+  };
+
   const handleCompleteAuth = (user: User) => {
     const completedUser: User = {
       ...user,
       isFirstTimeUser: false,
       isProfileCompleted: true,
     };
-    setCurrentUser(completedUser);
-    localStorage.setItem('buvaki_user', JSON.stringify(completedUser));
+    handleUpdateUser(completedUser);
     setIsAuthModalOpen(false);
   };
 
@@ -267,9 +368,37 @@ export default function App() {
           const bTime = b.createdAtEpoch || (b.createdAt ? new Date(b.createdAt).getTime() : 0);
           return bTime - aTime;
         });
-        setPosts(validPosts);
+
+        // Ensure currently logged-in user author details are strictly synced across all their posts
+        const curr = currentUserRef.current;
+        const syncedPosts = curr
+          ? validPosts.map((p) => {
+              const isUserPost =
+                p.authorId === curr.id ||
+                p.author?.id === curr.id ||
+                (curr.handle && p.author?.handle?.toLowerCase() === curr.handle.toLowerCase());
+              if (isUserPost) {
+                return {
+                  ...p,
+                  authorId: curr.id,
+                  author: {
+                    ...p.author,
+                    id: curr.id,
+                    username: curr.username,
+                    handle: curr.handle,
+                    avatar: curr.avatar,
+                    bio: curr.bio || p.author.bio,
+                  },
+                };
+              }
+              return p;
+            })
+          : validPosts;
+
+        const cleanSyncedPosts = deduplicatePosts(syncedPosts);
+        setPosts(cleanSyncedPosts);
         try {
-          localStorage.setItem('buvaki_posts', JSON.stringify(validPosts));
+          localStorage.setItem('buvaki_posts', JSON.stringify(cleanSyncedPosts));
         } catch {
           // ignore storage quota limit
         }
@@ -531,8 +660,11 @@ export default function App() {
     if (!currentUser) return;
     const authorUser = currentUser;
 
+    const postId = `post_${Date.now()}`;
+    const nowIso = new Date().toISOString();
+
     const newPost: Post = {
-      id: `post_${Date.now()}`,
+      id: postId,
       subBuvakiId: postData.subBuvakiId || 'general',
       subBuvakiName: postData.subBuvakiName || 'Buvaki Community',
       author: authorUser,
@@ -549,8 +681,8 @@ export default function App() {
       score: 1,
       userVote: 'up',
       commentCount: 0,
-      timestamp: 'Just now',
-      createdAt: new Date().toISOString(),
+      timestamp: nowIso,
+      createdAt: nowIso,
       createdAtEpoch: Date.now(),
       isPinned: false,
       isSaved: false,
@@ -561,19 +693,22 @@ export default function App() {
       duration: postData.duration,
     };
 
-    const createdPost = await dbCreatePost(newPost);
-    if (createdPost?.id) newPost.id = createdPost.id;
-
-    // Secure referential integrity: link media asset directly to post and owner
-    if (newPost.mediaId) {
-      claimMediaOwnership(newPost.mediaId, newPost.id, authorUser.id).catch(console.warn);
-    }
-
-    setPosts((prev) => [newPost, ...prev]);
+    // Optimistically update feed with deduplication to prevent double cards
+    setPosts((prev) => deduplicatePosts([newPost, ...prev]));
 
     if (newPost.isShort) setViewMode('shorts');
     else if (newPost.isLong) setViewMode('longs');
     else setViewMode('feed');
+
+    try {
+      const createdPost = await dbCreatePost(newPost);
+      // Secure referential integrity: link media asset directly to post and owner
+      if (newPost.mediaId) {
+        claimMediaOwnership(newPost.mediaId, createdPost?.id || newPost.id, authorUser.id).catch(console.warn);
+      }
+    } catch (err) {
+      console.error('Failed to create post in Firestore:', err);
+    }
   };
 
   // Filter & Search Logic
@@ -634,7 +769,14 @@ export default function App() {
 
   const currentPostComments = selectedPost ? commentsMap[selectedPost.id] || [] : [];
   const drawerCommentsList = drawerCommentsPost ? commentsMap[drawerCommentsPost.id] || [] : [];
-  const userPublishedPosts = currentUser ? posts.filter((p) => p.author.id === currentUser.id) : [];
+  const userPublishedPosts = currentUser
+    ? posts.filter(
+        (p) =>
+          p.authorId === currentUser.id ||
+          p.author?.id === currentUser.id ||
+          (currentUser.handle && p.author?.handle?.toLowerCase() === currentUser.handle.toLowerCase())
+      )
+    : [];
   const userSavedPosts = posts.filter((p) => p.isSaved);
 
   const activeCenterPost = useMemo(() => {
@@ -931,12 +1073,9 @@ export default function App() {
           {viewMode === 'you' && (
             <YouPage
               currentUser={currentUser}
-              userPosts={posts.filter((p) => p.author.id === currentUser?.id || p.author.handle === currentUser?.handle)}
+              userPosts={userPublishedPosts}
               savedPosts={posts.filter((p) => p.isSaved)}
-              onUpdateUser={(updated) => {
-                setCurrentUser(updated);
-                localStorage.setItem('buvaki_user', JSON.stringify(updated));
-              }}
+              onUpdateUser={handleUpdateUser}
               onSelectPost={(p) => setSelectedPost(p)}
               onRequireAuth={handleRequireAuth}
               onNavigateToFeed={() => setViewMode('feed')}
@@ -1029,14 +1168,10 @@ export default function App() {
           userPosts={userPublishedPosts}
           onClose={() => setIsProfileOpen(false)}
           onUpdateBio={(newBio) => {
-            const updated = { ...currentUser, bio: newBio };
-            setCurrentUser(updated);
-            dbSaveUserProfile(updated).catch(console.error);
+            handleUpdateUser({ ...currentUser, bio: newBio });
           }}
           onUpdateAvatar={(newAvatar) => {
-            const updated = { ...currentUser, avatar: newAvatar };
-            setCurrentUser(updated);
-            dbSaveUserProfile(updated).catch(console.error);
+            handleUpdateUser({ ...currentUser, avatar: newAvatar });
           }}
           onSelectPost={(p) => setSelectedPost(p)}
           onDeletePost={handleDeletePost}

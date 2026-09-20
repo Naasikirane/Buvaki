@@ -187,8 +187,8 @@ class BuvakiAutoIndexer {
         embedUrl: post.videoUrl || canonicalUrl,
         author: {
           '@type': 'Person',
-          name: post.author?.username || 'Buvaki Creator',
-          url: `${DOMAIN}/u/${post.author?.handle?.replace(/^u\//, '') || 'creator'}`,
+          name: post.author?.username || 'Buvaki Member',
+          url: `${DOMAIN}/u/${post.author?.handle?.replace(/^u\//, '') || 'member'}`,
         },
         interactionStatistic: [
           {
@@ -524,7 +524,7 @@ class BuvakiAutoIndexer {
       <video:content_loc>${escapeXml(item.videoUrl)}</video:content_loc>
       <video:publication_date>${date}</video:publication_date>
       <video:duration>${durSeconds}</video:duration>
-      <video:uploader info="${DOMAIN}/u/${escapeXml(item.authorHandle || 'creator')}">${escapeXml(item.authorName || 'Buvaki Creator')}</video:uploader>
+      <video:uploader info="${DOMAIN}/u/${escapeXml(item.authorHandle || 'member')}">${escapeXml(item.authorName || 'Buvaki Member')}</video:uploader>
     </video:video>`;
       }
 

@@ -150,7 +150,7 @@ export const RightCommentsSidebar: React.FC<RightCommentsSidebarProps> = ({
               <p className="text-[11px] font-medium truncate">
                 {activePost.author.username}
                 <span className={`ml-1 font-normal ${isDark ? 'text-neutral-400' : 'text-[#606060]'}`}>
-                  • {activePost.timestamp}
+                  • {formatRealTimestamp(activePost.createdAt || activePost.timestamp)}
                 </span>
               </p>
               {activePost.content && (

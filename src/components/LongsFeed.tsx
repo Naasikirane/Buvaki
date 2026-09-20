@@ -29,6 +29,8 @@ import {
   Plus
 } from 'lucide-react';
 import { isYouTubeUrl, getYouTubeEmbedUrl } from '../lib/mediaUtils';
+import { formatRealTimestamp } from '../lib/timeUtils';
+import { deduplicatePosts } from '../lib/postUtils';
 import { BuvakiVideoPlayer } from './BuvakiVideoPlayer';
 
 export interface LongVideoItem {
@@ -65,7 +67,86 @@ export interface ShortsShelfItem {
   thumbnailUrl: string;
   videoUrl: string;
   badge?: string;
+  rawPost?: Post;
 }
+
+interface ShortsShelfProps {
+  shorts: ShortsShelfItem[];
+  onSelectShort?: (short: any) => void;
+  showToast: (msg: string) => void;
+}
+
+const ShortsShelf: React.FC<ShortsShelfProps> = ({ shorts, onSelectShort, showToast }) => {
+  if (!shorts || shorts.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-4 py-3 my-1 border-t border-b border-[#00000014]">
+      {/* Shelf Header */}
+      <div className="flex items-center justify-between px-1">
+        <div className="flex items-center gap-2.5">
+          <div className="w-6 h-6 rounded-md bg-[#ff0000] flex items-center justify-center shrink-0 shadow-xs">
+            <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 fill-white" xmlns="http://www.w3.org/2000/svg">
+              <path d="M10 14.65v-5.3L15 12l-5 2.65zm7.77-4.33c-.77-.32-1.2-.5-1.2-.5L18 8.64c1.1-.6 1.5-1.99.9-3.09a2.3 2.3 0 0 0-3.09-.9l-7.2 3.9a2.29 2.29 0 0 0-1.2 2c0 .88.49 1.68 1.27 2.05.77.32 1.2.5 1.2.5L8.4 14.36a2.29 2.29 0 0 0 .9 3.09c.38.21.8.31 1.22.31.7 0 1.39-.3 1.87-.9l7.2-3.9a2.29 2.29 0 0 0 1.2-2.05c0-.88-.49-1.68-1.27-2.05z" />
+            </svg>
+          </div>
+          <h2 className="text-lg sm:text-xl font-bold tracking-tight text-[#0f0f0f]">
+            Shorts
+          </h2>
+        </div>
+
+        <button
+          onClick={() => showToast('Shorts options')}
+          className="p-1 text-[#606060] hover:text-[#0f0f0f] rounded-full hover:bg-black/5 transition-colors"
+          title="Options"
+        >
+          <MoreVertical className="w-5 h-5" />
+        </button>
+      </div>
+
+      {/* Shorts Horizontal Cards Grid */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5">
+        {shorts.map((short) => (
+          <div
+            key={short.id}
+            onClick={() => {
+              if (onSelectShort) onSelectShort(short.rawPost || short);
+              else showToast(`Opening Short: ${short.title}`);
+            }}
+            className="group flex flex-col gap-2 cursor-pointer"
+          >
+            {/* Vertical 9:16 Video Thumbnail */}
+            <div className="relative aspect-[9/16] rounded-xl overflow-hidden bg-neutral-900 shadow-2xs">
+              <img
+                src={short.thumbnailUrl || ''}
+                alt={short.title}
+                className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                referrerPolicy="no-referrer"
+              />
+
+              {short.badge && (
+                <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded-[3px] bg-black/75 text-[10px] font-bold text-white uppercase tracking-wider">
+                  {short.badge}
+                </span>
+              )}
+
+              <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity p-1 bg-black/60 rounded-full text-white">
+                <MoreVertical className="w-3.5 h-3.5" />
+              </div>
+
+              <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/90 via-black/40 to-transparent flex flex-col gap-0.5">
+                <h3 className="text-xs sm:text-sm font-semibold text-white line-clamp-2 leading-snug">
+                  {short.title}
+                </h3>
+                <span className="text-[11px] text-white/80 font-normal">
+                  {short.views}
+                </span>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
 
 interface LongsFeedProps {
   posts?: Post[];
@@ -81,318 +162,6 @@ interface LongsFeedProps {
   onRequireAuth?: (promptReason?: string) => void;
   onSelectShort?: (short: any) => void;
 }
-
-// Curated data exactly reflecting the YouTube screenshot and expectations
-const SAMPLE_LONGS: LongVideoItem[] = [
-  {
-    id: 'yt_rec_toradora',
-    title: 'The ENTIRE Story Of ToraDora! In 51 Minutes',
-    description: 'Complete story recap of the beloved romantic comedy anime series Toradora! in 51 minutes. Follow Ryuuji Takasu and Taiga Aisaka as they navigate high school life, unexpected love triangles, and finding true feelings.\n\n#anime #recap #toradora #romance #animerecap',
-    creator: {
-      name: 'AniSpot Recapped',
-      handle: '@AniSpotRecapped',
-      avatar: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=150&auto=format&fit=crop&q=80',
-      subscribers: '1.2M',
-      isSubscribed: false,
-      isVerified: true
-    },
-    videoUrl: '/sample-videos/landscape.mp4',
-    thumbnailUrl: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=1000&auto=format&fit=crop&q=80',
-    duration: '51:24',
-    viewsCount: 1420000,
-    viewsDisplay: '1.4M views',
-    likesCount: 140000,
-    uploadedTime: '2 weeks ago',
-    category: 'anime',
-    quality: '1080p HD'
-  },
-  {
-    id: 'yt_rec_brocode_system',
-    title: 'The System Promised Him a New Life After 8000 Years...',
-    description: 'Complete season recap of the epic fantasy reincarnation adventure with full cinematic narration and remastered sound.',
-    creator: {
-      name: 'BroCode Cinema',
-      handle: '@BroCodeCinema',
-      avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
-      subscribers: '540K',
-      isSubscribed: false,
-      isVerified: true
-    },
-    videoUrl: '/sample-videos/landscape.mp4',
-    thumbnailUrl: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=1000&auto=format&fit=crop&q=80',
-    duration: '1:52:17',
-    viewsCount: 140000,
-    viewsDisplay: '140K views',
-    likesCount: 12000,
-    uploadedTime: '3 weeks ago',
-    category: 'anime',
-    quality: '1080p HD'
-  },
-  {
-    id: 'yt_rec_soldier_territory',
-    title: 'Retired Soldier Takes Over a Forgotten Territory and Modernizes It',
-    description: 'When an elite veteran commander is banished to an abandoned frontier village, he turns it into an impregnable modern empire.',
-    creator: {
-      name: 'AniSpot Recapped',
-      handle: '@AniSpotRecapped',
-      avatar: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=150&auto=format&fit=crop&q=80',
-      subscribers: '1.2M',
-      isSubscribed: false,
-      isVerified: true
-    },
-    videoUrl: '/sample-videos/landscape.mp4',
-    thumbnailUrl: 'https://images.unsplash.com/photo-1568602471122-7832951cc4c5?w=1000&auto=format&fit=crop&q=80',
-    duration: '2:06:55',
-    viewsCount: 16000,
-    viewsDisplay: '16K views',
-    likesCount: 1900,
-    uploadedTime: '8 hours ago',
-    category: 'anime',
-    quality: '4K 60fps'
-  },
-  {
-    id: 'yt_rec_ceo_wife',
-    title: 'He Quit to Escape His New CEO—But She Was His Secret Billionaire Wife',
-    description: 'Urban romance drama full season recap. A humble designer resigns to live peacefully, only to discover his new company chairwoman is his contracted wife.',
-    creator: {
-      name: 'Urban Hero Film',
-      handle: '@UrbanHeroFilm',
-      avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-      subscribers: '320K',
-      isSubscribed: false,
-      isVerified: true
-    },
-    videoUrl: '/sample-videos/landscape.mp4',
-    thumbnailUrl: 'https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?w=1000&auto=format&fit=crop&q=80',
-    duration: '2:24:18',
-    viewsCount: 48000,
-    viewsDisplay: '48K views',
-    likesCount: 3800,
-    uploadedTime: '1 month ago',
-    category: 'entertainment',
-    quality: '1080p HD'
-  },
-  {
-    id: 'yt_rec_sponsored_1',
-    title: 'Reliable cloud infrastructure that scales with your business. Try it free for 30 days',
-    description: 'Deploy enterprise-grade cloud compute nodes with sub-second latency, redundant storage, and global edge network points of presence.',
-    creator: {
-      name: 'Kamatera',
-      handle: '@KamateraCloud',
-      avatar: 'https://images.unsplash.com/photo-1544197150-b99a580bb7a8?w=150&auto=format&fit=crop&q=80',
-      subscribers: '65K',
-      isVerified: true
-    },
-    videoUrl: '/sample-videos/landscape.mp4',
-    thumbnailUrl: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?w=1000&auto=format&fit=crop&q=80',
-    duration: '0:45',
-    viewsCount: 95000,
-    viewsDisplay: 'Sponsored',
-    likesCount: 1200,
-    uploadedTime: 'Kamatera',
-    category: 'tech',
-    isSponsored: true,
-    sponsorName: 'Kamatera',
-    sponsorActionUrl: 'https://www.kamatera.com'
-  },
-  {
-    id: 'yt_rec_billionaires',
-    title: 'Finally a Country Is Taxing Its Billionaires',
-    description: 'A deep dive into progressive wealth taxation, capital gains reforms, and economic reactions across global markets.',
-    creator: {
-      name: 'Economics Explained',
-      handle: '@EconomicsExplained',
-      avatar: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=150&auto=format&fit=crop&q=80',
-      subscribers: '2.4M',
-      isSubscribed: false,
-      isVerified: true
-    },
-    videoUrl: '/sample-videos/landscape.mp4',
-    thumbnailUrl: 'https://images.unsplash.com/photo-1526304640581-d334cdbbf45e?w=1000&auto=format&fit=crop&q=80',
-    duration: '13:30',
-    viewsCount: 636000,
-    viewsDisplay: '636K views',
-    likesCount: 41200,
-    uploadedTime: '2 days ago',
-    category: 'history',
-    quality: '1080p HD'
-  },
-  {
-    id: 'yt_rec_waifu',
-    title: 'I Turned ChatGPT Astra Into An AI Waifu',
-    description: 'Hooking up voice models, real-time emotion vision, and dynamic animated 2D rigs using modern generative AI pipelines.',
-    creator: {
-      name: 'Just Rayen',
-      handle: '@JustRayen',
-      avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
-      subscribers: '380K',
-      isSubscribed: true,
-      isVerified: false
-    },
-    videoUrl: '/sample-videos/landscape.mp4',
-    thumbnailUrl: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=1000&auto=format&fit=crop&q=80',
-    duration: '23:03',
-    viewsCount: 10200,
-    viewsDisplay: '10K views',
-    likesCount: 1800,
-    uploadedTime: '6 hours ago',
-    category: 'ai',
-    quality: '4K 60fps'
-  },
-  {
-    id: 'yt_rec_alone',
-    title: 'Alan Walker - Alone',
-    description: 'Official music video for Alone by Alan Walker. Stream and download the single on all digital music platforms.',
-    creator: {
-      name: 'Alan Walker',
-      handle: '@AlanWalker',
-      avatar: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=150&auto=format&fit=crop&q=80',
-      subscribers: '45.8M',
-      isSubscribed: true,
-      isVerified: true,
-      isMusicBadge: true
-    },
-    videoUrl: '/sample-videos/landscape.mp4',
-    thumbnailUrl: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=1000&auto=format&fit=crop&q=80',
-    duration: '3:40',
-    viewsCount: 1520000000,
-    viewsDisplay: '1.5B views',
-    likesCount: 9800000,
-    uploadedTime: '9 years ago',
-    category: 'music',
-    quality: '4K Ultra HD'
-  },
-  {
-    id: 'yt_rec_delivery_guy',
-    title: '💥 The Delivery Guy Dumped by His Girlfriend Gets a Mind-Reading System ...',
-    description: 'Complete season recap of the hit urban fantasy drama with English Dubbed audio and full cinematic quality.',
-    creator: {
-      name: 'LegendVerse Urban Drama',
-      handle: '@LegendVerseDrama',
-      avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-      subscribers: '185K',
-      isSubscribed: false,
-      isVerified: true
-    },
-    videoUrl: '/sample-videos/landscape.mp4',
-    thumbnailUrl: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=1000&auto=format&fit=crop&q=80',
-    duration: '1:59:50',
-    viewsCount: 8700,
-    viewsDisplay: '8.7K views',
-    likesCount: 940,
-    uploadedTime: '7 hours ago',
-    category: 'entertainment',
-    quality: '1080p HD'
-  },
-  {
-    id: 'yt_rec_fullstack',
-    title: 'Building Modern Full-Stack Web Applications with React 19 & Tailwind CSS',
-    description: 'A comprehensive walkthrough building modern reactive interfaces, responsive drawer interactions, and high performance video feeds.',
-    creator: {
-      name: 'TechChronicles',
-      handle: '@TechChronicles',
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-      subscribers: '142K',
-      isSubscribed: true,
-      isVerified: true
-    },
-    videoUrl: '/sample-videos/landscape.mp4',
-    thumbnailUrl: 'https://images.unsplash.com/photo-1517694712202-14dd9538aa97?w=1000&auto=format&fit=crop&q=80',
-    duration: '24:18',
-    viewsCount: 452000,
-    viewsDisplay: '452K views',
-    likesCount: 38200,
-    uploadedTime: '3 days ago',
-    category: 'tech',
-    quality: '4K 60fps'
-  },
-  {
-    id: 'yt_rec_kyoto',
-    title: 'Solo Hiking & Cinematic Kyoto Landscapes — 4K Visual Journey',
-    description: 'Documenting quiet morning walks through ancient shrines, bamboo forests, and evening rain in Japan.',
-    creator: {
-      name: 'VisualStories',
-      handle: '@VisualStories',
-      avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80',
-      subscribers: '89K',
-      isSubscribed: false,
-      isVerified: true
-    },
-    videoUrl: '/sample-videos/landscape.mp4',
-    thumbnailUrl: 'https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?w=1000&auto=format&fit=crop&q=80',
-    duration: '18:42',
-    viewsCount: 189000,
-    viewsDisplay: '189K views',
-    likesCount: 15400,
-    uploadedTime: '5 days ago',
-    category: 'creative',
-    quality: '4K Ultra HD'
-  },
-  {
-    id: 'yt_rec_manhwa',
-    title: 'Top 10 Action Manhwa with Overpowered Protagonists You Must Read',
-    description: 'Breaking down the best art, pacing, and storylines in modern action manhwa and webcomics.',
-    creator: {
-      name: 'Anidong_Manhwa',
-      handle: '@Anidong_Manhwa',
-      avatar: 'https://images.unsplash.com/photo-1568602471122-7832951cc4c5?w=150&auto=format&fit=crop&q=80',
-      subscribers: '210K',
-      isSubscribed: true,
-      isVerified: false
-    },
-    videoUrl: '/sample-videos/landscape.mp4',
-    thumbnailUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=1000&auto=format&fit=crop&q=80',
-    duration: '15:20',
-    viewsCount: 312000,
-    viewsDisplay: '312K views',
-    likesCount: 29400,
-    uploadedTime: '1 week ago',
-    category: 'animated',
-    quality: '1080p HD'
-  }
-];
-
-// Curated Shorts shelf data matching the YouTube screenshot
-const SAMPLE_SHORTS_SHELF: ShortsShelfItem[] = [
-  {
-    id: 'short_1',
-    title: "I Just Remembered We're Communists 😂",
-    views: '1.4M views',
-    thumbnailUrl: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=600&auto=format&fit=crop&q=80',
-    videoUrl: '/sample-videos/landscape.mp4',
-    badge: 'New'
-  },
-  {
-    id: 'short_2',
-    title: 'When the AI model writes better code than you',
-    views: '850K views',
-    thumbnailUrl: 'https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?w=600&auto=format&fit=crop&q=80',
-    videoUrl: '/sample-videos/landscape.mp4'
-  },
-  {
-    id: 'short_3',
-    title: 'Insane Manhwa Transformation Scene 🔥',
-    views: '2.1M views',
-    thumbnailUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=600&auto=format&fit=crop&q=80',
-    videoUrl: '/sample-videos/landscape.mp4',
-    badge: 'New'
-  },
-  {
-    id: 'short_4',
-    title: 'UAE Architecture from 10,000 Feet',
-    views: '560K views',
-    thumbnailUrl: 'https://images.unsplash.com/photo-1512453979798-5ea266f8880c?w=600&auto=format&fit=crop&q=80',
-    videoUrl: '/sample-videos/landscape.mp4',
-    badge: 'New'
-  },
-  {
-    id: 'short_5',
-    title: 'POV: You deployed on Friday at 5:01 PM',
-    views: '3.2M views',
-    thumbnailUrl: 'https://images.unsplash.com/photo-1531482615713-2afd69097998?w=600&auto=format&fit=crop&q=80',
-    videoUrl: '/sample-videos/landscape.mp4'
-  }
-];
 
 const CATEGORIES = [
   'All',
@@ -441,24 +210,7 @@ export const LongsFeed: React.FC<LongsFeedProps> = ({
     timestamp: string;
     likes: number;
     userLiked?: boolean;
-  }>>([
-    {
-      id: 'c1',
-      author: 'AlexRivera',
-      avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100&auto=format&fit=crop&q=80',
-      text: 'The explanation on wealth velocity and capital flight around 08:30 was genuinely eye-opening. Best breakdown so far.',
-      timestamp: '1 day ago',
-      likes: 342
-    },
-    {
-      id: 'c2',
-      author: 'DevNinja_99',
-      avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80',
-      text: 'Great editing and pacing. Love the graphics and animations used throughout!',
-      timestamp: '18 hours ago',
-      likes: 89
-    }
-  ]);
+  }>>([]);
 
   const chipsContainerRef = useRef<HTMLDivElement>(null);
   const watchPageRef = useRef<HTMLDivElement>(null);
@@ -475,52 +227,95 @@ export const LongsFeed: React.FC<LongsFeedProps> = ({
     }
   };
 
-  // Merge sample long videos with user posts
+  // Helper to identify shorts
+  const isPostShort = (p: Post): boolean => {
+    if (p.isShort === true || p.type === 'short' || p.flair === 'Short') return true;
+    if (p.tags?.some(t => {
+      const lower = t.toLowerCase();
+      return lower === '#shorts' || lower === '#short' || lower === 'shorts' || lower === 'short';
+    })) {
+      return true;
+    }
+    return false;
+  };
+
+  // Helper to identify long videos
+  const isPostVideo = (p: Post): boolean => {
+    if (isPostShort(p)) return false;
+    return (
+      p.isLong === true || 
+      p.type === 'long' || 
+      p.type === 'video' || 
+      p.flair === 'Long Video' || 
+      p.flair === 'Video / Media' || 
+      p.tags?.some(t => t.toLowerCase().includes('longvideo') || t.toLowerCase().includes('video')) ||
+      Boolean(p.videoUrl)
+    );
+  };
+
+  // Convert real user posts into video items organically (no mock data)
   const allLongs: LongVideoItem[] = useMemo(() => {
-    const userLongs: LongVideoItem[] = posts
-      .filter((p) => (
-        p.isLong === true || 
-        p.type === 'long' || 
-        p.flair === 'Long Video' || 
-        p.tags?.some(t => t.toLowerCase().includes('longvideo'))
-      ) && !p.isShort && p.type !== 'short' && p.videoUrl)
+    return deduplicatePosts(posts)
+      .filter(isPostVideo)
       .map((p) => {
-        const viewsCount = (p.score || 100) * 45;
+        const viewsCount = (p.score || 0) * 45;
         const viewsDisplay = viewsCount >= 1000000 
           ? `${(viewsCount / 1000000).toFixed(1)}M views`
-          : `${(viewsCount / 1000).toFixed(0)}K views`;
+          : viewsCount >= 1000
+            ? `${(viewsCount / 1000).toFixed(0)}K views`
+            : `${p.score || 0} views`;
 
         return {
           id: p.id,
           title: p.title,
           description: p.content || '',
           creator: {
-            name: p.author.username,
-            handle: p.author.handle,
-            avatar: p.author.avatar,
+            name: p.author?.username || 'Creator',
+            handle: p.author?.handle || '@creator',
+            avatar: p.author?.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
             subscribers: '14.2K',
             isSubscribed: false,
             isVerified: true
           },
-          videoUrl: p.videoUrl!,
-          thumbnailUrl: p.imageUrl || 'https://images.unsplash.com/photo-1517694712202-14dd9538aa97?w=1000&auto=format&fit=crop&q=80',
+          videoUrl: p.videoUrl || '',
+          thumbnailUrl: p.imageUrl || p.videoUrl || 'https://images.unsplash.com/photo-1517694712202-14dd9538aa97?w=1000&auto=format&fit=crop&q=80',
           duration: p.duration || '15:30',
           viewsCount,
           viewsDisplay,
           likesCount: p.score || 0,
-          uploadedTime: 'Recent',
-          category: 'tech',
-          quality: '1080p HD'
+          uploadedTime: formatRealTimestamp(p.createdAt || p.timestamp),
+          category: p.tags?.[0]?.replace('#', '') || 'general',
+          quality: '1080p HD',
+          rawPost: p
         };
       });
-
-    if (userLongs.length > 0) {
-      return userLongs;
-    }
-    return SAMPLE_LONGS;
   }, [posts]);
 
-  // Filter longs strictly by category
+  // Convert real user posts into shorts items organically (no mock data)
+  const allShorts: ShortsShelfItem[] = useMemo(() => {
+    return deduplicatePosts(posts)
+      .filter(isPostShort)
+      .map((p) => {
+        const viewsCount = (p.score || 1) * 32;
+        const viewsDisplay = viewsCount >= 1000000 
+          ? `${(viewsCount / 1000000).toFixed(1)}M views`
+          : viewsCount >= 1000
+            ? `${(viewsCount / 1000).toFixed(0)}K views`
+            : `${viewsCount} views`;
+
+        return {
+          id: p.id,
+          title: p.title,
+          views: viewsDisplay,
+          thumbnailUrl: p.imageUrl || p.videoUrl || '',
+          videoUrl: p.videoUrl || '',
+          badge: p.tags?.includes('#new') ? 'New' : undefined,
+          rawPost: p
+        };
+      });
+  }, [posts]);
+
+  // Filter videos strictly by category
   const filteredVideos = useMemo(() => {
     if (activeCategory === 'All') return allLongs;
     const catLower = activeCategory.toLowerCase();
@@ -531,9 +326,76 @@ export const LongsFeed: React.FC<LongsFeedProps> = ({
     });
   }, [allLongs, activeCategory]);
 
-  // Split into row 1 (first 3 videos) and row 2+ for Shorts shelf placement exactly matching YouTube
-  const firstRowVideos = useMemo(() => filteredVideos.slice(0, 3), [filteredVideos]);
-  const subsequentVideos = useMemo(() => filteredVideos.slice(3), [filteredVideos]);
+  interface FeedSection {
+    type: 'videos' | 'shorts';
+    id: string;
+    videos?: LongVideoItem[];
+    shorts?: ShortsShelfItem[];
+  }
+
+  // Interleave sections strictly following user pattern:
+  // 1stv, 2nds, 4v, 1s, 4v, 1s ... 4v, 1s ... n
+  // With 0 test data - organic growth only.
+  const feedSections = useMemo<FeedSection[]>(() => {
+    const sections: FeedSection[] = [];
+    const VIDEOS_PER_ROW = 3;
+    const SHORTS_PER_ROW = 6;
+
+    let vIdx = 0;
+    let sIdx = 0;
+
+    // 1st row: videos (1stv)
+    if (filteredVideos.length > 0) {
+      const count = Math.min(VIDEOS_PER_ROW, filteredVideos.length - vIdx);
+      sections.push({
+        type: 'videos',
+        id: 'v_row_1',
+        videos: filteredVideos.slice(vIdx, vIdx + count),
+      });
+      vIdx += count;
+    }
+
+    // 2nd row: shorts (2nds) - only if organic shorts exist and activeCategory is 'All'
+    if (activeCategory === 'All' && sIdx < allShorts.length) {
+      const count = Math.min(SHORTS_PER_ROW, allShorts.length - sIdx);
+      sections.push({
+        type: 'shorts',
+        id: 's_row_1',
+        shorts: allShorts.slice(sIdx, sIdx + count),
+      });
+      sIdx += count;
+    }
+
+    // Subsequent repeating pattern: 4 rows videos, 1 row shorts (4v, 1s, 4v, 1s ... 4v, 1s ... n)
+    let blockIndex = 1;
+    while (vIdx < filteredVideos.length || (activeCategory === 'All' && sIdx < allShorts.length)) {
+      // 4 rows of videos (4 * VIDEOS_PER_ROW = 12 videos)
+      if (vIdx < filteredVideos.length) {
+        const count = Math.min(4 * VIDEOS_PER_ROW, filteredVideos.length - vIdx);
+        sections.push({
+          type: 'videos',
+          id: `v_block_${blockIndex}`,
+          videos: filteredVideos.slice(vIdx, vIdx + count),
+        });
+        vIdx += count;
+      }
+
+      // 1 row of shorts (1 * SHORTS_PER_ROW = 6 shorts)
+      if (activeCategory === 'All' && sIdx < allShorts.length) {
+        const count = Math.min(SHORTS_PER_ROW, allShorts.length - sIdx);
+        sections.push({
+          type: 'shorts',
+          id: `s_block_${blockIndex}`,
+          shorts: allShorts.slice(sIdx, sIdx + count),
+        });
+        sIdx += count;
+      }
+
+      blockIndex++;
+    }
+
+    return sections;
+  }, [filteredVideos, allShorts, activeCategory]);
 
   const toggleLike = (id: string) => {
     if (!currentUser) {
@@ -665,125 +527,72 @@ export const LongsFeed: React.FC<LongsFeedProps> = ({
       {/* Main Feed Container */}
       <div className="w-full py-4 sm:py-6 px-2 sm:px-4 lg:px-6 flex flex-col gap-8">
 
-        {/* 2. FIRST ROW OF VIDEOS (3 Columns on Desktop) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4 gap-x-4 gap-y-10">
-          {firstRowVideos.map((video) => (
-            <VideoCard
-              key={video.id}
-              video={video}
-              onPlay={() => setActivePlayingVideo(video)}
-              isMenuOpen={activeMenuVideoId === video.id}
-              onToggleMenu={() => setActiveMenuVideoId(activeMenuVideoId === video.id ? null : video.id)}
-              onSave={() => toggleSave(video.id)}
-              isSaved={!!savedMap[video.id]}
-              onShare={() => {
-                if (navigator.share) {
-                  navigator.share({ title: video.title, url: window.location.href }).catch(() => {});
-                } else {
-                  navigator.clipboard?.writeText(window.location.href);
-                  showToast('Link copied to clipboard');
-                }
-              }}
-            />
-          ))}
-        </div>
-
-        {/* 3. SHORTS SHELF SECTION (Inserted directly between video rows matching Screenshot 1) */}
-        {activeCategory === 'All' && (
-          <div className="flex flex-col gap-4 py-2 border-t border-b border-[#00000014]">
-            
-            {/* Shelf Header */}
-            <div className="flex items-center justify-between px-1">
-              <div className="flex items-center gap-2.5">
-                {/* Red YouTube Shorts Play Logo */}
-                <div className="w-6 h-6 rounded-md bg-[#ff0000] flex items-center justify-center shrink-0 shadow-xs">
-                  <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 fill-white" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M10 14.65v-5.3L15 12l-5 2.65zm7.77-4.33c-.77-.32-1.2-.5-1.2-.5L18 8.64c1.1-.6 1.5-1.99.9-3.09a2.3 2.3 0 0 0-3.09-.9l-7.2 3.9a2.29 2.29 0 0 0-1.2 2c0 .88.49 1.68 1.27 2.05.77.32 1.2.5 1.2.5L8.4 14.36a2.29 2.29 0 0 0 .9 3.09c.38.21.8.31 1.22.31.7 0 1.39-.3 1.87-.9l7.2-3.9a2.29 2.29 0 0 0 1.2-2.05c0-.88-.49-1.68-1.27-2.05z" />
-                  </svg>
-                </div>
-                <h2 className="text-lg sm:text-xl font-bold tracking-tight text-[#0f0f0f]">
-                  Shorts
-                </h2>
-              </div>
-
+        {feedSections.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-20 px-4 text-center max-w-md mx-auto">
+            <div className="w-16 h-16 rounded-full bg-[#f2f2f2] flex items-center justify-center text-[#606060] mb-4">
+              <Play className="w-8 h-8 ml-0.5" />
+            </div>
+            <h3 className="text-lg font-semibold text-[#0f0f0f] mb-1">
+              No videos yet
+            </h3>
+            <p className="text-sm text-[#606060] mb-6">
+              Videos and shorts published to Buvaki will appear here as the community grows.
+            </p>
+            {onOpenCreatePost && (
               <button
-                className="p-1 text-[#606060] hover:text-[#0f0f0f] rounded-full hover:bg-black/5"
-                title="Options"
+                onClick={onOpenCreatePost}
+                className="px-5 py-2.5 bg-[#0f0f0f] hover:bg-black text-white text-sm font-medium rounded-full transition-colors flex items-center gap-2"
               >
-                <MoreVertical className="w-5 h-5" />
+                <Plus className="w-4 h-4" />
+                <span>Upload Video</span>
               </button>
-            </div>
-
-            {/* Shorts Horizontal Cards Grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
-              {SAMPLE_SHORTS_SHELF.map((short) => (
-                <div
-                  key={short.id}
-                  onClick={() => {
-                    if (onSelectShort) onSelectShort(short);
-                    else showToast(`Opening Short: ${short.title}`);
-                  }}
-                  className="group flex flex-col gap-2 cursor-pointer"
-                >
-                  {/* Vertical 9:16 Video Thumbnail */}
-                  <div className="relative aspect-[9/16] rounded-xl overflow-hidden bg-neutral-900 shadow-2xs">
-                    <img
-                      src={short.thumbnailUrl}
-                      alt={short.title}
-                      className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
-                      referrerPolicy="no-referrer"
-                    />
-
-                    {/* Optional "New" Tag in Top Left */}
-                    {short.badge && (
-                      <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded-[3px] bg-black/75 text-[10px] font-bold text-white uppercase tracking-wider">
-                        {short.badge}
-                      </span>
-                    )}
-
-                    {/* Top Right 3-dots */}
-                    <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity p-1 bg-black/60 rounded-full text-white">
-                      <MoreVertical className="w-3.5 h-3.5" />
-                    </div>
-
-                    {/* Dark gradient for text readability */}
-                    <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/90 via-black/40 to-transparent flex flex-col gap-0.5">
-                      <h3 className="text-xs sm:text-sm font-semibold text-white line-clamp-2 leading-snug">
-                        {short.title}
-                      </h3>
-                      <span className="text-[11px] text-white/80 font-normal">
-                        {short.views}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
+            )}
           </div>
-        )}
+        ) : (
+          feedSections.map((sec) => {
+            if (sec.type === 'videos' && sec.videos && sec.videos.length > 0) {
+              return (
+                <div
+                  key={sec.id}
+                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4 gap-x-4 gap-y-10"
+                >
+                  {sec.videos.map((video) => (
+                    <VideoCard
+                      key={video.id}
+                      video={video}
+                      onPlay={() => setActivePlayingVideo(video)}
+                      isMenuOpen={activeMenuVideoId === video.id}
+                      onToggleMenu={() => setActiveMenuVideoId(activeMenuVideoId === video.id ? null : video.id)}
+                      onSave={() => toggleSave(video.id)}
+                      isSaved={!!savedMap[video.id]}
+                      onShare={() => {
+                        if (navigator.share) {
+                          navigator.share({ title: video.title, url: window.location.href }).catch(() => {});
+                        } else {
+                          navigator.clipboard?.writeText(window.location.href);
+                          showToast('Link copied to clipboard');
+                        }
+                      }}
+                    />
+                  ))}
+                </div>
+              );
+            }
 
-        {/* 4. SUBSEQUENT ROWS OF VIDEOS */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4 gap-x-4 gap-y-10">
-          {subsequentVideos.map((video) => (
-            <VideoCard
-              key={video.id}
-              video={video}
-              onPlay={() => setActivePlayingVideo(video)}
-              isMenuOpen={activeMenuVideoId === video.id}
-              onToggleMenu={() => setActiveMenuVideoId(activeMenuVideoId === video.id ? null : video.id)}
-              onSave={() => toggleSave(video.id)}
-              isSaved={!!savedMap[video.id]}
-              onShare={() => {
-                if (navigator.share) {
-                  navigator.share({ title: video.title, url: window.location.href }).catch(() => {});
-                } else {
-                  navigator.clipboard?.writeText(window.location.href);
-                  showToast('Link copied to clipboard');
-                }
-              }}
-            />
-          ))}
-        </div>
+            if (sec.type === 'shorts' && sec.shorts && sec.shorts.length > 0) {
+              return (
+                <ShortsShelf
+                  key={sec.id}
+                  shorts={sec.shorts}
+                  onSelectShort={onSelectShort}
+                  showToast={showToast}
+                />
+              );
+            }
+
+            return null;
+          })
+        )}
 
       </div>
 
