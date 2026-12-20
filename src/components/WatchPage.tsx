@@ -15,9 +15,9 @@ import {
   where,
 } from 'firebase/firestore';
 import {
-  ArrowLeft,
   Bookmark,
   Check,
+  ChevronLeft,
   Download,
   Film,
   Heart,
@@ -44,6 +44,7 @@ import {
   getTimestampEpoch,
   parseTimestampToDate,
 } from '../lib/timeUtils';
+import { VideoPlayer } from './VideoPlayer';
 
 export type WatchRightTab = 'related' | 'comments';
 
@@ -124,7 +125,6 @@ export const WatchPage: React.FC<WatchPageProps> = ({
   const [postNotFound, setPostNotFound] = useState(false);
 
   const [videoError, setVideoError] = useState(false);
-  const [thumbFailed, setThumbFailed] = useState(false);
   const [publisherAvatarFailed, setPublisherAvatarFailed] = useState(false);
 
   const [publisherProfile, setPublisherProfile] = useState<User | null>(null);
@@ -149,7 +149,6 @@ export const WatchPage: React.FC<WatchPageProps> = ({
 
   useEffect(() => {
     setVideoError(false);
-    setThumbFailed(false);
     setPublisherAvatarFailed(false);
     setCopiedShare(false);
     setIsDescExpanded(false);
@@ -511,7 +510,7 @@ export const WatchPage: React.FC<WatchPageProps> = ({
             onClick={onBack}
             className="mt-5 inline-flex items-center gap-2 h-9 px-4 rounded-[10px] bg-[#0f0f0f] hover:bg-[#272727] text-white text-sm font-medium transition-colors"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ChevronLeft className="w-4 h-4" />
             <span>Back to home</span>
           </button>
         </div>
@@ -552,40 +551,17 @@ export const WatchPage: React.FC<WatchPageProps> = ({
           title="Back to home"
           className="absolute top-3 left-3 z-20 w-9 h-9 rounded-[10px] bg-black/55 hover:bg-black/80 text-white flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
-          <ArrowLeft className="w-5 h-5" />
+          <ChevronLeft className="w-5 h-5" />
         </button>
 
-        {canPlayVideo ? (
-          <video
-            key={post.videoUrl}
-            src={post.videoUrl}
-            poster={post.imageUrl || undefined}
-            controls
-            autoPlay
-            playsInline
-            onError={() => setVideoError(true)}
-            className="w-full h-full object-contain bg-black rounded-none"
-          />
-        ) : (
-          <div className="relative w-full h-full flex items-center justify-center bg-black rounded-none">
-            {post.imageUrl && !thumbFailed ? (
-              <img
-                src={post.imageUrl}
-                alt={post.title}
-                referrerPolicy="no-referrer"
-                onError={() => setThumbFailed(true)}
-                className="w-full h-full object-contain"
-              />
-            ) : (
-              <Film className="w-12 h-12 text-white/30" />
-            )}
-            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-4 py-3">
-              <p className="text-xs sm:text-sm text-white/90">
-                This video stream isn&apos;t available right now.
-              </p>
-            </div>
-          </div>
-        )}
+        <VideoPlayer
+          src={post.videoUrl}
+          poster={post.imageUrl || undefined}
+          title={post.title}
+          autoPlay
+          canPlay={canPlayVideo}
+          onError={() => setVideoError(true)}
+        />
       </div>
 
       {/* Right Side: Thin, Compact White Sidebar with Related & Comments Tabs */}
