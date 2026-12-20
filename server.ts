@@ -4,12 +4,100 @@ import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import { setupMediaRoutes } from "./server/mediaManager";
 import { createApiRouter } from "./server/apiRouter";
+import {
+  cloudflareContextMiddleware,
+  createRateLimiter,
+  getCdnBaseUrl,
+  securityHeadersMiddleware,
+  setEdgeCacheHeaders,
+  verifyTurnstileToken,
+} from "./server/cloudflareSecurity";
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: "50mb" }));
-  app.use(express.urlencoded({ extended: true, limit: "50mb" }));
+  app.disable("x-powered-by");
+  app.set("trust proxy", 1);
+
+  app.use(cloudflareContextMiddleware);
+  app.use(securityHeadersMiddleware);
+  app.use(express.json({ limit: "10mb" }));
+  app.use(express.urlencoded({ extended: true, limit: "10mb" }));
   const PORT = 3000;
+
+  // Targeted rate limiters using real client IP (CF-Connecting-IP aware)
+  const apiLimiter = createRateLimiter({
+    windowMs: 60_000,
+    max: 180,
+    keyPrefix: "api",
+    skip: (req) =>
+      req.path === "/health" ||
+      req.path === "/v1/health" ||
+      req.path.startsWith("/media/stream/"),
+  });
+  const uploadLimiter = createRateLimiter({
+    windowMs: 10 * 60_000,
+    max: 20,
+    keyPrefix: "upload",
+    message: "Upload limit reached. Please wait a few minutes before uploading again.",
+  });
+  const translateLimiter = createRateLimiter({
+    windowMs: 60_000,
+    max: 30,
+    keyPrefix: "translate",
+  });
+  const autoIndexLimiter = createRateLimiter({
+    windowMs: 60_000,
+    max: 30,
+    keyPrefix: "autoindex",
+  });
+  const turnstileLimiter = createRateLimiter({
+    windowMs: 60_000,
+    max: 30,
+    keyPrefix: "turnstile",
+  });
+
+  // Prevent accidental CDN caching of dynamic API responses by default
+  app.use("/api", (req, res, next) => {
+    if (
+      !req.path.startsWith("/media/stream/") &&
+      req.path !== "/indexed-content"
+    ) {
+      setEdgeCacheHeaders(res, { noStore: true });
+    }
+    next();
+  });
+  app.use("/api", apiLimiter);
+  app.use(["/api/media/upload", "/api/v1/media/upload"], uploadLimiter);
+
+  // Cloudflare non-secret readiness check and Turnstile token verification
+  app.get("/api/security/cloudflare-status", (req, res) => {
+    setEdgeCacheHeaders(res, { noStore: true });
+    res.json({
+      proxiedViaCloudflare: Boolean(req.cf?.proxied),
+      cfCountry: req.cf?.country || null,
+      originVerifyEnabled: Boolean(process.env.CLOUDFLARE_ORIGIN_VERIFY_SECRET?.trim()),
+      turnstileEnabled: Boolean(process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY?.trim()),
+      cdnConfigured: Boolean(getCdnBaseUrl()),
+    });
+  });
+
+  app.post("/api/security/verify-turnstile", turnstileLimiter, async (req, res) => {
+    const token = req.body?.token;
+    const result = await verifyTurnstileToken(token, req.cf?.ip);
+    if (!result.ok) {
+      return res.status(403).json({
+        success: false,
+        configured: result.configured,
+        error: "Human verification failed. Please try again.",
+        errorCodes: result.errorCodes,
+      });
+    }
+    return res.json({
+      success: true,
+      configured: result.configured,
+      skipped: Boolean(result.skipped),
+    });
+  });
 
   // Mount media storage, video streaming and referential asset management
   setupMediaRoutes(app);
@@ -19,10 +107,14 @@ async function startServer() {
   app.get("/docs", (req, res) => res.redirect("/api/docs"));
 
   // Google Translate & Gemini AI Translation endpoint
-  app.post("/api/translate", async (req, res) => {
+  app.post("/api/translate", translateLimiter, async (req, res) => {
     try {
-      const { text, title, content, targetLanguage, targetCode } = req.body;
-      const target = targetLanguage || "Spanish";
+      const { text, title, content, targetLanguage, targetCode } = req.body || {};
+      const MAX_TEXT_LENGTH = 5000;
+      const safeTarget =
+        typeof targetLanguage === "string" && targetLanguage.trim()
+          ? targetLanguage.trim().slice(0, 40)
+          : "Spanish";
 
       const langMap: Record<string, string> = {
         English: 'en',
@@ -37,7 +129,20 @@ async function startServer() {
         Swahili: 'sw',
       };
 
-      const langCode = targetCode || langMap[target] || target.toLowerCase().slice(0, 2) || 'es';
+      const rawCode =
+        typeof targetCode === "string" && targetCode.trim()
+          ? targetCode.trim()
+          : langMap[safeTarget] || safeTarget.toLowerCase().slice(0, 2) || 'es';
+      const langCode = /^[a-z]{2,3}(-[A-Za-z]{2})?$/.test(rawCode) ? rawCode : 'es';
+      const target = safeTarget;
+
+      if (
+        (typeof text === "string" && text.length > MAX_TEXT_LENGTH) ||
+        (typeof title === "string" && title.length > MAX_TEXT_LENGTH) ||
+        (typeof content === "string" && content.length > MAX_TEXT_LENGTH)
+      ) {
+        return res.status(400).json({ error: "Text exceeds maximum allowed length" });
+      }
 
       const performTranslation = async (inputStr: string): Promise<string> => {
         if (!inputStr || !inputStr.trim()) return "";
@@ -206,6 +311,11 @@ async function startServer() {
 
   // 1. ROBOTS.TXT
   app.get("/robots.txt", (req, res) => {
+    setEdgeCacheHeaders(res, {
+      browserMaxAge: 3600,
+      edgeMaxAge: 3600,
+      staleWhileRevalidate: 86400,
+    });
     res.type("text/plain");
     res.send(`User-agent: *
 Allow: /
@@ -271,6 +381,11 @@ Sitemap: https://buvaki.com/sitemap.xml
 
       xml += `</urlset>`;
 
+      setEdgeCacheHeaders(res, {
+        browserMaxAge: 3600,
+        edgeMaxAge: 3600,
+        staleWhileRevalidate: 86400,
+      });
       res.type("application/xml");
       res.send(xml);
     } catch (err: any) {
@@ -280,24 +395,28 @@ Sitemap: https://buvaki.com/sitemap.xml
   });
 
   // 3. API AUTO-INDEX (Receives and indexes new posts, shorts, longs, subbuvakis)
-  app.post("/api/autoindex", (req, res) => {
+  app.post("/api/autoindex", autoIndexLimiter, (req, res) => {
     try {
-      const { item, items } = req.body;
-      const listToProcess = items || (item ? [item] : []);
+      const { item, items } = req.body || {};
+      const rawList = Array.isArray(items) ? items : item ? [item] : [];
+      const listToProcess = rawList.slice(0, 50);
 
+      let processed = 0;
       for (const entry of listToProcess) {
-        if (entry && entry.id) {
-          serverIndexedItems.set(entry.id, {
+        if (entry && typeof entry.id === "string" && entry.id.trim() && entry.id.length <= 128) {
+          serverIndexedItems.set(entry.id.trim(), {
             ...entry,
+            id: entry.id.trim(),
             indexedAt: new Date().toISOString(),
           });
+          processed += 1;
         }
       }
 
       return res.json({
         success: true,
         indexedCount: serverIndexedItems.size,
-        message: `Successfully auto-indexed ${listToProcess.length} items.`,
+        message: `Successfully auto-indexed ${processed} items.`,
       });
     } catch (err: any) {
       console.error("Auto-index error:", err);
@@ -307,6 +426,11 @@ Sitemap: https://buvaki.com/sitemap.xml
 
   // 4. API INDEXED CONTENT (JSON feed of all indexed pages, posts, shorts, longs)
   app.get("/api/indexed-content", (req, res) => {
+    setEdgeCacheHeaders(res, {
+      browserMaxAge: 60,
+      edgeMaxAge: 300,
+      staleWhileRevalidate: 600,
+    });
     const all = Array.from(serverIndexedItems.values());
     const stats = {
       totalIndexed: all.length,
@@ -320,6 +444,23 @@ Sitemap: https://buvaki.com/sitemap.xml
     return res.json({ stats, items: all });
   });
 
+  // Safe JSON error handler for API routes (e.g. upload size/type limits, malformed JSON)
+  app.use("/api", (err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (res.headersSent) {
+      return next(err);
+    }
+    const status = err?.status || (err?.code === "LIMIT_FILE_SIZE" ? 413 : 400);
+    const safeMessage =
+      err?.code === "LIMIT_FILE_SIZE"
+        ? "Uploaded file exceeds the maximum allowed size."
+        : err?.type === "entity.parse.failed"
+        ? "Invalid JSON request body."
+        : status >= 500
+        ? "Internal server error"
+        : err?.message || "Request could not be processed";
+    return res.status(status).json({ error: safeMessage });
+  });
+
   // Vite middleware for development vs production
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
@@ -329,8 +470,36 @@ Sitemap: https://buvaki.com/sitemap.xml
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
-    app.use(express.static(distPath));
+    app.use('/assets', express.static(path.join(distPath, 'assets'), {
+      maxAge: '1y',
+      immutable: true,
+      setHeaders: (res) => {
+        setEdgeCacheHeaders(res, {
+          browserMaxAge: 31536000,
+          edgeMaxAge: 31536000,
+          immutable: true,
+        });
+      },
+    }));
+    app.use(express.static(distPath, {
+      setHeaders: (res, filePath) => {
+        if (path.basename(filePath) === 'index.html') {
+          res.setHeader('Cache-Control', 'no-cache');
+          res.setHeader('CDN-Cache-Control', 'no-store');
+          res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
+        } else {
+          setEdgeCacheHeaders(res, {
+            browserMaxAge: 3600,
+            edgeMaxAge: 86400,
+            staleWhileRevalidate: 3600,
+          });
+        }
+      },
+    }));
     app.get('*', (req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('CDN-Cache-Control', 'no-store');
+      res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

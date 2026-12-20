@@ -2,6 +2,12 @@ import express from "express";
 import path from "path";
 import fs from "fs";
 import multer from "multer";
+import {
+  getCdnBaseUrl,
+  isPathWithinDir,
+  resolveCdnUrl,
+  setEdgeCacheHeaders,
+} from "./cloudflareSecurity";
 
 export interface MediaRecord {
   mediaId: string;
@@ -95,42 +101,62 @@ const upload = multer({
 export function setupMediaRoutes(app: express.Express) {
   const sampleVideosDir = path.join(process.cwd(), 'public', 'sample-videos');
 
+  const setMediaCacheHeaders = (res: express.Response) => {
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    setEdgeCacheHeaders(res, {
+      browserMaxAge: 86400,
+      edgeMaxAge: 604800,
+      staleWhileRevalidate: 86400,
+    });
+  };
+
   // Serve uploads statically from both possible locations
   app.use('/uploads', express.static(uploadsDir, {
     maxAge: '1d',
-    setHeaders: (res) => {
-      res.setHeader('Accept-Ranges', 'bytes');
-    }
+    setHeaders: (res) => setMediaCacheHeaders(res)
   }));
   app.use('/uploads', express.static(publicUploadsDir, {
     maxAge: '1d',
-    setHeaders: (res) => {
-      res.setHeader('Accept-Ranges', 'bytes');
-    }
+    setHeaders: (res) => setMediaCacheHeaders(res)
   }));
   app.use('/sample-videos', express.static(sampleVideosDir, {
     maxAge: '1d',
-    setHeaders: (res) => {
-      res.setHeader('Accept-Ranges', 'bytes');
-    }
+    setHeaders: (res) => setMediaCacheHeaders(res)
   }));
 
   // 1. VIDEO STREAMING ENDPOINT with HTTP 206 Partial Content support
   app.get('/api/media/stream/:filename', (req, res) => {
     try {
-      const filename = path.basename(req.params.filename);
-      let filePath = path.join(uploadsDir, filename);
-      if (!fs.existsSync(filePath)) {
-        filePath = path.join(publicUploadsDir, filename);
+      const filename = path.basename(String(req.params.filename || ''));
+      if (!filename || filename === '.' || filename === '..') {
+        return res.status(400).json({ error: 'Invalid media filename' });
       }
-      if (!fs.existsSync(filePath)) {
-        filePath = path.join(sampleVideosDir, filename);
+
+      const candidates: Array<{ dir: string; file: string }> = [
+        { dir: uploadsDir, file: path.join(uploadsDir, filename) },
+        { dir: publicUploadsDir, file: path.join(publicUploadsDir, filename) },
+        { dir: sampleVideosDir, file: path.join(sampleVideosDir, filename) },
+      ];
+
+      let filePath = '';
+      for (const candidate of candidates) {
+        if (isPathWithinDir(candidate.file, candidate.dir) && fs.existsSync(candidate.file)) {
+          filePath = candidate.file;
+          break;
+        }
       }
-      if (!fs.existsSync(filePath)) {
+
+      if (!filePath) {
         return res.status(404).json({ error: 'Media file not found on server' });
       }
 
       const stat = fs.statSync(filePath);
+      if (!stat.isFile()) {
+        return res.status(404).json({ error: 'Media file not found on server' });
+      }
+
       const fileSize = stat.size;
       const range = req.headers.range;
 
@@ -152,26 +178,41 @@ export function setupMediaRoutes(app: express.Express) {
         '.m4a': 'audio/mp4',
       };
       const contentType = mimeMap[ext] || 'video/mp4';
+      const cacheHeaders = {
+        'Cache-Control': 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400',
+        'CDN-Cache-Control': 'public, max-age=604800, stale-while-revalidate=86400',
+        'Cloudflare-CDN-Cache-Control': 'public, max-age=604800, stale-while-revalidate=86400',
+        'X-Content-Type-Options': 'nosniff',
+        'Cross-Origin-Resource-Policy': 'cross-origin',
+      };
 
       if (range) {
-        const parts = range.replace(/bytes=/, '').split('-');
-        const start = parseInt(parts[0], 10);
-        const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
-        
-        if (start >= fileSize) {
-          res.status(416).send(`Requested range not satisfiable: ${start} >= ${fileSize}`);
+        const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+        if (!match) {
+          res.status(416).setHeader('Content-Range', `bytes */${fileSize}`);
+          res.end();
+          return;
+        }
+
+        const start = match[1] ? parseInt(match[1], 10) : 0;
+        const requestedEnd = match[2] ? parseInt(match[2], 10) : fileSize - 1;
+        const end = Math.min(requestedEnd, fileSize - 1);
+
+        if (Number.isNaN(start) || Number.isNaN(end) || start < 0 || start > end || start >= fileSize) {
+          res.status(416).setHeader('Content-Range', `bytes */${fileSize}`);
+          res.end();
           return;
         }
 
         const chunksize = end - start + 1;
         const fileStream = fs.createReadStream(filePath, { start, end });
-        
+
         res.writeHead(206, {
           'Content-Range': `bytes ${start}-${end}/${fileSize}`,
           'Accept-Ranges': 'bytes',
           'Content-Length': chunksize,
           'Content-Type': contentType,
-          'Cache-Control': 'public, max-age=86400',
+          ...cacheHeaders,
         });
         fileStream.pipe(res);
       } else {
@@ -179,7 +220,7 @@ export function setupMediaRoutes(app: express.Express) {
           'Content-Length': fileSize,
           'Content-Type': contentType,
           'Accept-Ranges': 'bytes',
-          'Cache-Control': 'public, max-age=86400',
+          ...cacheHeaders,
         });
         fs.createReadStream(filePath).pipe(res);
       }
@@ -196,16 +237,21 @@ export function setupMediaRoutes(app: express.Express) {
         return res.status(400).json({ error: 'No media file provided for upload' });
       }
 
-      const { userId, userHandle, type, postId } = req.body;
-      const ownerId = userId || 'anonymous_user';
+      const { userId, userHandle, type, postId } = req.body || {};
+      const ownerId = typeof userId === 'string' && userId.trim() ? userId.trim().slice(0, 128) : 'anonymous_user';
+      const safeHandle = typeof userHandle === 'string' ? userHandle.trim().slice(0, 64) : '';
+      const safePostId = typeof postId === 'string' && postId.trim() ? postId.trim().slice(0, 128) : undefined;
       const mediaId = `media_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
       const filename = req.file.filename;
       const relativeUrl = `/uploads/${filename}`;
+      const cdnConfigured = Boolean(getCdnBaseUrl());
 
       // Duplicate to public/uploads so static client dev server or direct link finds it
       try {
         const targetCopy = path.join(publicUploadsDir, filename);
-        fs.copyFileSync(req.file.path, targetCopy);
+        if (isPathWithinDir(targetCopy, publicUploadsDir)) {
+          fs.copyFileSync(req.file.path, targetCopy);
+        }
       } catch (copyErr) {
         // Non-blocking
         console.warn('Could not mirror upload to public/uploads:', copyErr);
@@ -214,8 +260,8 @@ export function setupMediaRoutes(app: express.Express) {
       const record: MediaRecord = {
         mediaId,
         ownerId,
-        ownerHandle: userHandle || '',
-        postId: postId || undefined,
+        ownerHandle: safeHandle,
+        postId: safePostId,
         filename,
         originalName: req.file.originalname,
         mimeType: req.file.mimetype || 'video/mp4',
@@ -235,6 +281,7 @@ export function setupMediaRoutes(app: express.Express) {
         success: true,
         mediaId,
         url: relativeUrl,
+        cdnUrl: cdnConfigured ? resolveCdnUrl(relativeUrl) : relativeUrl,
         streamUrl: `/api/media/stream/${filename}`,
         ownerId,
         filename,
@@ -244,7 +291,7 @@ export function setupMediaRoutes(app: express.Express) {
       });
     } catch (err: any) {
       console.error('Media upload error:', err);
-      return res.status(500).json({ error: err.message || 'Failed to upload media file' });
+      return res.status(500).json({ error: 'Failed to upload media file' });
     }
   });
 
@@ -386,12 +433,13 @@ export function setupMediaRoutes(app: express.Express) {
       mediaRegistry.set(mediaId, record);
       saveRegistry();
 
-      // Attempt file removal
+      // Attempt file removal within allowed upload directories
       try {
-        const p1 = path.join(uploadsDir, record.filename);
-        if (fs.existsSync(p1)) fs.unlinkSync(p1);
-        const p2 = path.join(publicUploadsDir, record.filename);
-        if (fs.existsSync(p2)) fs.unlinkSync(p2);
+        const safeName = path.basename(record.filename);
+        const p1 = path.join(uploadsDir, safeName);
+        if (isPathWithinDir(p1, uploadsDir) && fs.existsSync(p1)) fs.unlinkSync(p1);
+        const p2 = path.join(publicUploadsDir, safeName);
+        if (isPathWithinDir(p2, publicUploadsDir) && fs.existsSync(p2)) fs.unlinkSync(p2);
       } catch (fErr) {
         console.warn('File unlinking error:', fErr);
       }
