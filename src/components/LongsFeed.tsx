@@ -60,94 +60,6 @@ export interface LongVideoItem {
   sponsorActionUrl?: string;
 }
 
-export interface ShortsShelfItem {
-  id: string;
-  title: string;
-  views: string;
-  thumbnailUrl: string;
-  videoUrl: string;
-  badge?: string;
-  rawPost?: Post;
-}
-
-interface ShortsShelfProps {
-  shorts: ShortsShelfItem[];
-  onSelectShort?: (short: any) => void;
-  showToast: (msg: string) => void;
-}
-
-const ShortsShelf: React.FC<ShortsShelfProps> = ({ shorts, onSelectShort, showToast }) => {
-  if (!shorts || shorts.length === 0) return null;
-  return (
-    <div className="flex flex-col gap-4 py-3 my-1 border-t border-b border-[#00000014]">
-      {/* Shelf Header */}
-      <div className="flex items-center justify-between px-1">
-        <div className="flex items-center gap-2.5">
-          <div className="w-6 h-6 rounded-md bg-[#ff0000] flex items-center justify-center shrink-0 shadow-xs">
-            <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 fill-white" xmlns="http://www.w3.org/2000/svg">
-              <path d="M10 14.65v-5.3L15 12l-5 2.65zm7.77-4.33c-.77-.32-1.2-.5-1.2-.5L18 8.64c1.1-.6 1.5-1.99.9-3.09a2.3 2.3 0 0 0-3.09-.9l-7.2 3.9a2.29 2.29 0 0 0-1.2 2c0 .88.49 1.68 1.27 2.05.77.32 1.2.5 1.2.5L8.4 14.36a2.29 2.29 0 0 0 .9 3.09c.38.21.8.31 1.22.31.7 0 1.39-.3 1.87-.9l7.2-3.9a2.29 2.29 0 0 0 1.2-2.05c0-.88-.49-1.68-1.27-2.05z" />
-            </svg>
-          </div>
-          <h2 className="text-lg sm:text-xl font-bold tracking-tight text-[#0f0f0f]">
-            Shorts
-          </h2>
-        </div>
-
-        <button
-          onClick={() => showToast('Shorts options')}
-          className="p-1 text-[#606060] hover:text-[#0f0f0f] rounded-full hover:bg-black/5 transition-colors"
-          title="Options"
-        >
-          <MoreVertical className="w-5 h-5" />
-        </button>
-      </div>
-
-      {/* Shorts Horizontal Cards Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5">
-        {shorts.map((short) => (
-          <div
-            key={short.id}
-            onClick={() => {
-              if (onSelectShort) onSelectShort(short.rawPost || short);
-              else showToast(`Opening Short: ${short.title}`);
-            }}
-            className="group flex flex-col gap-2 cursor-pointer"
-          >
-            {/* Vertical 9:16 Video Thumbnail */}
-            <div className="relative aspect-[9/16] rounded-xl overflow-hidden bg-neutral-900 shadow-2xs">
-              <img
-                src={short.thumbnailUrl || ''}
-                alt={short.title}
-                className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
-                referrerPolicy="no-referrer"
-              />
-
-              {short.badge && (
-                <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded-[3px] bg-black/75 text-[10px] font-bold text-white uppercase tracking-wider">
-                  {short.badge}
-                </span>
-              )}
-
-              <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity p-1 bg-black/60 rounded-full text-white">
-                <MoreVertical className="w-3.5 h-3.5" />
-              </div>
-
-              <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/90 via-black/40 to-transparent flex flex-col gap-0.5">
-                <h3 className="text-xs sm:text-sm font-semibold text-white line-clamp-2 leading-snug">
-                  {short.title}
-                </h3>
-                <span className="text-[11px] text-white/80 font-normal">
-                  {short.views}
-                </span>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-};
-
 interface LongsFeedProps {
   posts?: Post[];
   currentUser: User | null;
@@ -160,7 +72,6 @@ interface LongsFeedProps {
   onSelectPost?: (post: Post) => void;
   onOpenCreatePost?: () => void;
   onRequireAuth?: (promptReason?: string) => void;
-  onSelectShort?: (short: any) => void;
 }
 
 const CATEGORIES = [
@@ -187,8 +98,7 @@ export const LongsFeed: React.FC<LongsFeedProps> = ({
   onVote,
   onToggleSave,
   onOpenCreatePost,
-  onRequireAuth,
-  onSelectShort
+  onRequireAuth
 }) => {
   const [activeCategory, setActiveCategory] = useState<string>('All');
   const [activePlayingVideo, setActivePlayingVideo] = useState<LongVideoItem | null>(null);
@@ -291,30 +201,6 @@ export const LongsFeed: React.FC<LongsFeedProps> = ({
       });
   }, [posts]);
 
-  // Convert real user posts into shorts items organically (no mock data)
-  const allShorts: ShortsShelfItem[] = useMemo(() => {
-    return deduplicatePosts(posts)
-      .filter(isPostShort)
-      .map((p) => {
-        const viewsCount = (p.score || 1) * 32;
-        const viewsDisplay = viewsCount >= 1000000 
-          ? `${(viewsCount / 1000000).toFixed(1)}M views`
-          : viewsCount >= 1000
-            ? `${(viewsCount / 1000).toFixed(0)}K views`
-            : `${viewsCount} views`;
-
-        return {
-          id: p.id,
-          title: p.title,
-          views: viewsDisplay,
-          thumbnailUrl: p.imageUrl || p.videoUrl || '',
-          videoUrl: p.videoUrl || '',
-          badge: p.tags?.includes('#new') ? 'New' : undefined,
-          rawPost: p
-        };
-      });
-  }, [posts]);
-
   // Filter videos strictly by category
   const filteredVideos = useMemo(() => {
     if (activeCategory === 'All') return allLongs;
@@ -325,77 +211,6 @@ export const LongsFeed: React.FC<LongsFeedProps> = ({
       return vCat.includes(catLower) || vTitle.includes(catLower) || catLower.includes(vCat);
     });
   }, [allLongs, activeCategory]);
-
-  interface FeedSection {
-    type: 'videos' | 'shorts';
-    id: string;
-    videos?: LongVideoItem[];
-    shorts?: ShortsShelfItem[];
-  }
-
-  // Interleave sections strictly following user pattern:
-  // 1stv, 2nds, 4v, 1s, 4v, 1s ... 4v, 1s ... n
-  // With 0 test data - organic growth only.
-  const feedSections = useMemo<FeedSection[]>(() => {
-    const sections: FeedSection[] = [];
-    const VIDEOS_PER_ROW = 3;
-    const SHORTS_PER_ROW = 6;
-
-    let vIdx = 0;
-    let sIdx = 0;
-
-    // 1st row: videos (1stv)
-    if (filteredVideos.length > 0) {
-      const count = Math.min(VIDEOS_PER_ROW, filteredVideos.length - vIdx);
-      sections.push({
-        type: 'videos',
-        id: 'v_row_1',
-        videos: filteredVideos.slice(vIdx, vIdx + count),
-      });
-      vIdx += count;
-    }
-
-    // 2nd row: shorts (2nds) - only if organic shorts exist and activeCategory is 'All'
-    if (activeCategory === 'All' && sIdx < allShorts.length) {
-      const count = Math.min(SHORTS_PER_ROW, allShorts.length - sIdx);
-      sections.push({
-        type: 'shorts',
-        id: 's_row_1',
-        shorts: allShorts.slice(sIdx, sIdx + count),
-      });
-      sIdx += count;
-    }
-
-    // Subsequent repeating pattern: 4 rows videos, 1 row shorts (4v, 1s, 4v, 1s ... 4v, 1s ... n)
-    let blockIndex = 1;
-    while (vIdx < filteredVideos.length || (activeCategory === 'All' && sIdx < allShorts.length)) {
-      // 4 rows of videos (4 * VIDEOS_PER_ROW = 12 videos)
-      if (vIdx < filteredVideos.length) {
-        const count = Math.min(4 * VIDEOS_PER_ROW, filteredVideos.length - vIdx);
-        sections.push({
-          type: 'videos',
-          id: `v_block_${blockIndex}`,
-          videos: filteredVideos.slice(vIdx, vIdx + count),
-        });
-        vIdx += count;
-      }
-
-      // 1 row of shorts (1 * SHORTS_PER_ROW = 6 shorts)
-      if (activeCategory === 'All' && sIdx < allShorts.length) {
-        const count = Math.min(SHORTS_PER_ROW, allShorts.length - sIdx);
-        sections.push({
-          type: 'shorts',
-          id: `s_block_${blockIndex}`,
-          shorts: allShorts.slice(sIdx, sIdx + count),
-        });
-        sIdx += count;
-      }
-
-      blockIndex++;
-    }
-
-    return sections;
-  }, [filteredVideos, allShorts, activeCategory]);
 
   const toggleLike = (id: string) => {
     if (!currentUser) {
@@ -527,7 +342,7 @@ export const LongsFeed: React.FC<LongsFeedProps> = ({
       {/* Main Feed Container */}
       <div className="w-full py-4 sm:py-6 px-2 sm:px-4 lg:px-6 flex flex-col gap-8">
 
-        {feedSections.length === 0 ? (
+        {filteredVideos.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 px-4 text-center max-w-md mx-auto">
             <div className="w-16 h-16 rounded-full bg-[#f2f2f2] flex items-center justify-center text-[#606060] mb-4">
               <Play className="w-8 h-8 ml-0.5" />
@@ -536,12 +351,12 @@ export const LongsFeed: React.FC<LongsFeedProps> = ({
               No videos yet
             </h3>
             <p className="text-sm text-[#606060] mb-6">
-              Videos and shorts published to Buvaki will appear here as the community grows.
+              Long-form videos published to Buvaki will appear here as creators upload content.
             </p>
             {onOpenCreatePost && (
               <button
                 onClick={onOpenCreatePost}
-                className="px-5 py-2.5 bg-[#0f0f0f] hover:bg-black text-white text-sm font-medium rounded-full transition-colors flex items-center gap-2"
+                className="px-5 py-2.5 bg-[#0f0f0f] hover:bg-black text-white text-sm font-medium rounded-full transition-colors flex items-center gap-2 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>Upload Video</span>
@@ -549,49 +364,27 @@ export const LongsFeed: React.FC<LongsFeedProps> = ({
             )}
           </div>
         ) : (
-          feedSections.map((sec) => {
-            if (sec.type === 'videos' && sec.videos && sec.videos.length > 0) {
-              return (
-                <div
-                  key={sec.id}
-                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4 gap-x-4 gap-y-10"
-                >
-                  {sec.videos.map((video) => (
-                    <VideoCard
-                      key={video.id}
-                      video={video}
-                      onPlay={() => setActivePlayingVideo(video)}
-                      isMenuOpen={activeMenuVideoId === video.id}
-                      onToggleMenu={() => setActiveMenuVideoId(activeMenuVideoId === video.id ? null : video.id)}
-                      onSave={() => toggleSave(video.id)}
-                      isSaved={!!savedMap[video.id]}
-                      onShare={() => {
-                        if (navigator.share) {
-                          navigator.share({ title: video.title, url: window.location.href }).catch(() => {});
-                        } else {
-                          navigator.clipboard?.writeText(window.location.href);
-                          showToast('Link copied to clipboard');
-                        }
-                      }}
-                    />
-                  ))}
-                </div>
-              );
-            }
-
-            if (sec.type === 'shorts' && sec.shorts && sec.shorts.length > 0) {
-              return (
-                <ShortsShelf
-                  key={sec.id}
-                  shorts={sec.shorts}
-                  onSelectShort={onSelectShort}
-                  showToast={showToast}
-                />
-              );
-            }
-
-            return null;
-          })
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4 gap-x-4 gap-y-10">
+            {filteredVideos.map((video) => (
+              <VideoCard
+                key={video.id}
+                video={video}
+                onPlay={() => setActivePlayingVideo(video)}
+                isMenuOpen={activeMenuVideoId === video.id}
+                onToggleMenu={() => setActiveMenuVideoId(activeMenuVideoId === video.id ? null : video.id)}
+                onSave={() => toggleSave(video.id)}
+                isSaved={!!savedMap[video.id]}
+                onShare={() => {
+                  if (navigator.share) {
+                    navigator.share({ title: video.title, url: window.location.href }).catch(() => {});
+                  } else {
+                    navigator.clipboard?.writeText(window.location.href);
+                    showToast('Link copied to clipboard');
+                  }
+                }}
+              />
+            ))}
+          </div>
         )}
 
       </div>

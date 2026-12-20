@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 import { motion } from 'motion/react';
 
 interface SectionSelectCardProps {
-  onSelectSection: (section: 'posts' | 'shorts' | 'longs') => void;
+  onSelectSection: (section: 'longs' | 'posts') => void;
   onClose: () => void;
 }
 
@@ -55,18 +55,56 @@ export const SectionSelectCard: React.FC<SectionSelectCardProps> = ({
       </button>
 
       {/* Card Content */}
-      <div className="relative z-10 pl-10 sm:pl-14 pr-8 pt-9 pb-8 flex flex-col justify-between min-h-[320px]">
-        {/* Three Primary Sections */}
+      <div className="relative z-10 pl-10 sm:pl-14 pr-8 pt-9 pb-8 flex flex-col justify-between min-h-[300px]">
+        {/* Two Primary Sections */}
         <div className="flex flex-col gap-6 sm:gap-7 my-auto">
-          {/* 1. POSTS */}
+          {/* 1. LONGS (Video Content) */}
+          <button
+            type="button"
+            id="btn-select-longs"
+            onClick={() => onSelectSection('longs')}
+            className="group flex items-center gap-5 sm:gap-6 text-left w-full py-2 px-2.5 -mx-2.5 rounded-2xl hover:bg-slate-50/80 active:bg-slate-100/90 transition-all cursor-pointer"
+          >
+            <div className="w-12 h-12 flex items-center justify-center shrink-0 text-slate-700 group-hover:text-emerald-600 transition-colors">
+              <svg viewBox="0 0 40 40" className="w-10 h-10">
+                <rect
+                  x="5"
+                  y="9"
+                  width="30"
+                  height="22"
+                  rx="4.5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <rect x="7" y="12" width="3" height="3" rx="0.8" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                <rect x="7" y="18" width="3" height="3" rx="0.8" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                <rect x="7" y="24" width="3" height="3" rx="0.8" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                <rect x="30" y="12" width="3" height="3" rx="0.8" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                <rect x="30" y="18" width="3" height="3" rx="0.8" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                <rect x="30" y="24" width="3" height="3" rx="0.8" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                <polygon points="18,15 25,20 18,25" fill="#16a34a" stroke="#16a34a" strokeWidth="1" strokeLinejoin="round" />
+              </svg>
+            </div>
+            <div className="flex flex-col">
+              <span className="text-2xl sm:text-3xl font-medium text-slate-900 tracking-tight group-hover:translate-x-1 transition-transform">
+                Longs
+              </span>
+              <span className="text-xs text-slate-500 font-normal">Widescreen 16:9 videos and streams</span>
+            </div>
+          </button>
+
+          {/* 2. POSTS */}
           <button
             type="button"
             id="btn-select-posts"
             onClick={() => onSelectSection('posts')}
-            className="group flex items-center gap-5 sm:gap-6 text-left w-full py-1.5 px-2 -mx-2 rounded-2xl hover:bg-slate-50/80 active:bg-slate-100/90 transition-all cursor-pointer"
+            className="group flex items-center gap-5 sm:gap-6 text-left w-full py-2 px-2.5 -mx-2.5 rounded-2xl hover:bg-slate-50/80 active:bg-slate-100/90 transition-all cursor-pointer"
           >
-            <div className="w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center shrink-0 text-slate-700 group-hover:text-emerald-600 transition-colors">
-              <svg viewBox="0 0 40 40" className="w-9 h-9 sm:w-10 sm:h-10">
+            <div className="w-12 h-12 flex items-center justify-center shrink-0 text-slate-700 group-hover:text-emerald-600 transition-colors">
+              <svg viewBox="0 0 40 40" className="w-10 h-10">
                 <rect
                   x="6"
                   y="6"
@@ -92,73 +130,12 @@ export const SectionSelectCard: React.FC<SectionSelectCardProps> = ({
                 <line x1="12" y1="23" x2="19" y2="23" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
               </svg>
             </div>
-            <span className="text-2xl sm:text-3xl font-medium text-slate-900 tracking-tight group-hover:translate-x-1 transition-transform">
-              Posts
-            </span>
-          </button>
-
-          {/* 2. SHORTS */}
-          <button
-            type="button"
-            id="btn-select-shorts"
-            onClick={() => onSelectSection('shorts')}
-            className="group flex items-center gap-5 sm:gap-6 text-left w-full py-1.5 px-2 -mx-2 rounded-2xl hover:bg-slate-50/80 active:bg-slate-100/90 transition-all cursor-pointer"
-          >
-            <div className="w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center shrink-0 text-slate-700 group-hover:text-emerald-600 transition-colors">
-              <svg viewBox="0 0 40 40" className="w-9 h-9 sm:w-10 sm:h-10">
-                <rect
-                  x="11"
-                  y="5"
-                  width="18"
-                  height="30"
-                  rx="5"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <polygon points="17,15 25,20 17,25" fill="#16a34a" stroke="#16a34a" strokeWidth="1" strokeLinejoin="round" />
-              </svg>
+            <div className="flex flex-col">
+              <span className="text-2xl sm:text-3xl font-medium text-slate-900 tracking-tight group-hover:translate-x-1 transition-transform">
+                Posts
+              </span>
+              <span className="text-xs text-slate-500 font-normal">Community discussions, polls, and images</span>
             </div>
-            <span className="text-2xl sm:text-3xl font-medium text-slate-900 tracking-tight group-hover:translate-x-1 transition-transform">
-              Shorts
-            </span>
-          </button>
-
-          {/* 3. LONGS */}
-          <button
-            type="button"
-            id="btn-select-longs"
-            onClick={() => onSelectSection('longs')}
-            className="group flex items-center gap-5 sm:gap-6 text-left w-full py-1.5 px-2 -mx-2 rounded-2xl hover:bg-slate-50/80 active:bg-slate-100/90 transition-all cursor-pointer"
-          >
-            <div className="w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center shrink-0 text-slate-700 group-hover:text-emerald-600 transition-colors">
-              <svg viewBox="0 0 40 40" className="w-9 h-9 sm:w-10 sm:h-10">
-                <rect
-                  x="5"
-                  y="9"
-                  width="30"
-                  height="22"
-                  rx="4.5"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <rect x="7" y="12" width="3" height="3" rx="0.8" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                <rect x="7" y="18" width="3" height="3" rx="0.8" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                <rect x="7" y="24" width="3" height="3" rx="0.8" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                <rect x="30" y="12" width="3" height="3" rx="0.8" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                <rect x="30" y="18" width="3" height="3" rx="0.8" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                <rect x="30" y="24" width="3" height="3" rx="0.8" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                <polygon points="18,15 25,20 18,25" fill="#16a34a" stroke="#16a34a" strokeWidth="1" strokeLinejoin="round" />
-              </svg>
-            </div>
-            <span className="text-2xl sm:text-3xl font-medium text-slate-900 tracking-tight group-hover:translate-x-1 transition-transform">
-              Longs
-            </span>
           </button>
         </div>
 

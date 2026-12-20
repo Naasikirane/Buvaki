@@ -109,14 +109,27 @@ export async function uploadToFirebaseStorage(
   const ext = file instanceof File 
     ? (file.name.split('.').pop() || 'mp4').toLowerCase()
     : 'mp4';
-  const cleanOwner = ownerId || 'users';
+  
+  // Align with active Firebase Auth UID to ensure match /uploads/{userId}/ in security rules passes
+  const activeUid = auth.currentUser?.uid;
+  const cleanOwner = activeUid || ownerId || 'users';
   const timestamp = Date.now();
   const random = Math.random().toString(36).substring(2, 8);
   const fileName = `${type}_${timestamp}_${random}.${ext}`;
   const filePath = `uploads/${cleanOwner}/${fileName}`;
   
+  const mimeType = file.type || (ext === 'mp4' ? 'video/mp4' : ext === 'webm' ? 'video/webm' : ext === 'mov' ? 'video/quicktime' : 'application/octet-stream');
+  const metadata = {
+    contentType: mimeType,
+    customMetadata: {
+      ownerId: cleanOwner,
+      type,
+      uploadedAt: new Date().toISOString()
+    }
+  };
+
   const fileRef = storageRef(storage, filePath);
-  const uploadTask = uploadBytesResumable(fileRef, file);
+  const uploadTask = uploadBytesResumable(fileRef, file, metadata);
 
   return new Promise((resolve, reject) => {
     uploadTask.on(
@@ -127,8 +140,12 @@ export async function uploadToFirebaseStorage(
           onProgress(pct);
         }
       },
-      (error) => {
-        console.warn('Firebase Cloud Storage error:', error);
+      (error: any) => {
+        if (error?.code === 'storage/unauthorized') {
+          console.info(`[FirebaseStorage] Storage rule access check on path "${filePath}". Ensure storage.rules in Firebase Console (https://console.firebase.google.com/project/${firebaseConfig.projectId}/storage/rules) are published.`);
+        } else {
+          console.warn('Firebase Cloud Storage error:', error);
+        }
         reject(error);
       },
       async () => {
@@ -138,6 +155,7 @@ export async function uploadToFirebaseStorage(
     );
   });
 }
+
 
 export enum OperationType {
   CREATE = 'create',

@@ -3,19 +3,18 @@ import { FilterSort, ViewMode, SupportedLanguage, Theme, User } from '../types';
 import { getTranslation } from '../lib/translations';
 import { FlagIcon } from './FlagIcon';
 import { 
-  Home,
   Globe, 
   Moon, 
   Eye, 
   Sun,
-  Clapperboard,
   Tv,
   Users,
   User as UserIcon,
   BarChart2,
   TrendingUp,
   ChevronRight,
-  ChevronDown
+  ChevronDown,
+  Code2
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -68,58 +67,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
         className="w-[72px] flex-shrink-0 hidden lg:flex flex-col items-center gap-1.5 py-3 px-1 sticky top-14 h-[calc(100vh-3.5rem)] overflow-y-auto no-scrollbar select-none z-20 bg-white border-r border-white dark:border-white/10"
         aria-label="Collapsed sidebar navigation"
       >
-        {/* Home */}
-        <button
-          onClick={() => {
-            onToggleSavedOnly(false);
-            setViewMode('feed');
-          }}
-          className={`w-full py-4 px-1 flex flex-col items-center justify-center rounded-xl transition-all ${
-            viewMode === 'feed' && !showSavedOnly && activeFilter !== 'hot' && activeFilter !== 'discussed'
-              ? 'bg-[#f2f2f2] text-[#0f0f0f] font-medium'
-              : 'text-[#0f0f0f] hover:bg-[#f2f2f2]'
-          }`}
-          title="Home"
-        >
-          <Home className={`w-5 h-5 mb-1.5 ${viewMode === 'feed' && !showSavedOnly ? 'text-[#0f0f0f] stroke-[2.25] fill-[#0f0f0f]' : 'text-[#0f0f0f] stroke-[1.75]'}`} />
-          <span className="text-[10px] leading-tight font-normal text-center truncate max-w-full">
-            Home
-          </span>
-        </button>
-
-        {/* Shorts */}
-        <button
-          onClick={() => {
-            onToggleSavedOnly(false);
-            setViewMode('shorts');
-          }}
-          className={`w-full py-4 px-1 flex flex-col items-center justify-center rounded-xl transition-all ${
-            viewMode === 'shorts'
-              ? 'bg-[#f2f2f2] text-[#0f0f0f] font-medium'
-              : 'text-[#0f0f0f] hover:bg-[#f2f2f2]'
-          }`}
-          title="Shorts"
-        >
-          <Clapperboard className={`w-5 h-5 mb-1.5 ${viewMode === 'shorts' ? 'text-[#ff0000] stroke-[2.25] fill-[#ff0000]/20' : 'text-[#0f0f0f] stroke-[1.75]'}`} />
-          <span className="text-[10px] leading-tight font-normal text-center truncate max-w-full">
-            Shorts
-          </span>
-        </button>
-
-        {/* Videos / Longs */}
+        {/* Longs (Primary Home Page) */}
         <button
           onClick={() => {
             onToggleSavedOnly(false);
             setViewMode('longs');
           }}
           className={`w-full py-4 px-1 flex flex-col items-center justify-center rounded-xl transition-all ${
-            viewMode === 'longs'
+            viewMode === 'longs' && !showSavedOnly
               ? 'bg-[#f2f2f2] text-[#0f0f0f] font-medium'
               : 'text-[#0f0f0f] hover:bg-[#f2f2f2]'
           }`}
           title="Longs"
         >
-          <Tv className={`w-5 h-5 mb-1.5 ${viewMode === 'longs' ? 'text-[#0f0f0f] stroke-[2.25]' : 'text-[#0f0f0f] stroke-[1.75]'}`} />
+          <Tv className={`w-5 h-5 mb-1.5 ${viewMode === 'longs' && !showSavedOnly ? 'text-[#0f0f0f] stroke-[2.25]' : 'text-[#0f0f0f] stroke-[1.75]'}`} />
           <span className="text-[10px] leading-tight font-normal text-center truncate max-w-full">
             Longs
           </span>
@@ -177,6 +138,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </span>
         </button>
 
+        {/* Python API Docs */}
+        <a
+          href="/api/docs"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="w-full py-3 px-1 flex flex-col items-center justify-center rounded-xl transition-all text-violet-700 hover:bg-violet-50"
+          title="Python & Desktop Native API Docs"
+        >
+          <Code2 className="w-5 h-5 mb-1 text-violet-600 stroke-[2]" />
+          <span className="text-[9px] leading-tight font-semibold text-center truncate max-w-full">
+            API Docs
+          </span>
+        </a>
+
         {/* Bottom utility icons */}
         <div className="mt-auto flex flex-col items-center gap-2 pt-2 border-t border-transparent w-full">
           <button
@@ -217,41 +192,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Main Navigation (YouTube Style) */}
         <div className="flex flex-col gap-0.5 border-b border-[#0000001a] pb-3">
           
-          {/* Home */}
-          <button
-            onClick={() => {
-              onToggleSavedOnly(false);
-              setViewMode('feed');
-              if (onToggleCollapse) onToggleCollapse();
-            }}
-            className={`flex items-center gap-6 px-3 py-2.5 rounded-xl text-sm transition-colors ${
-              viewMode === 'feed' && !showSavedOnly
-                ? 'bg-[#f2f2f2] text-[#0f0f0f] font-medium'
-                : 'text-[#0f0f0f] hover:bg-[#f2f2f2] font-normal'
-            }`}
-          >
-            <Home className={`w-5 h-5 ${viewMode === 'feed' && !showSavedOnly ? 'text-[#0f0f0f] stroke-[2.25] fill-[#0f0f0f]' : 'text-[#0f0f0f] stroke-[1.75]'}`} />
-            <span>Home</span>
-          </button>
-
-          {/* Shorts */}
-          <button
-            onClick={() => {
-              onToggleSavedOnly(false);
-              setViewMode('shorts');
-              if (onToggleCollapse) onToggleCollapse();
-            }}
-            className={`flex items-center gap-6 px-3 py-2.5 rounded-xl text-sm transition-colors ${
-              viewMode === 'shorts'
-                ? 'bg-[#f2f2f2] text-[#0f0f0f] font-medium'
-                : 'text-[#0f0f0f] hover:bg-[#f2f2f2] font-normal'
-            }`}
-          >
-            <Clapperboard className={`w-5 h-5 ${viewMode === 'shorts' ? 'text-[#ff0000] stroke-[2.25] fill-[#ff0000]/20' : 'text-[#0f0f0f] stroke-[1.75]'}`} />
-            <span>Shorts</span>
-          </button>
-
-          {/* Longs */}
+          {/* Longs (Primary Home Page) */}
           <button
             onClick={() => {
               onToggleSavedOnly(false);
@@ -259,12 +200,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
               if (onToggleCollapse) onToggleCollapse();
             }}
             className={`flex items-center gap-6 px-3 py-2.5 rounded-xl text-sm transition-colors ${
-              viewMode === 'longs'
+              viewMode === 'longs' && !showSavedOnly
                 ? 'bg-[#f2f2f2] text-[#0f0f0f] font-medium'
                 : 'text-[#0f0f0f] hover:bg-[#f2f2f2] font-normal'
             }`}
           >
-            <Tv className={`w-5 h-5 ${viewMode === 'longs' ? 'text-[#0f0f0f] stroke-[2.25]' : 'text-[#0f0f0f] stroke-[1.75]'}`} />
+            <Tv className={`w-5 h-5 ${viewMode === 'longs' && !showSavedOnly ? 'text-[#0f0f0f] stroke-[2.25]' : 'text-[#0f0f0f] stroke-[1.75]'}`} />
             <span>Longs</span>
           </button>
 
@@ -382,6 +323,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <UserIcon className={`w-5 h-5 ${viewMode === 'you' ? 'text-[#0f0f0f] stroke-[2.25] fill-[#0f0f0f]' : 'text-[#0f0f0f] stroke-[1.75]'}`} />
             <span>You</span>
           </button>
+
+          {/* Python Desktop API */}
+          <a
+            href="/api/docs"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-6 px-3 py-2.5 rounded-xl text-sm transition-colors text-violet-700 bg-violet-50 hover:bg-violet-100 font-medium mt-1"
+          >
+            <Code2 className="w-5 h-5 text-violet-600 stroke-[2]" />
+            <span>Python Desktop API</span>
+          </a>
         </div>
 
         {/* Preferences & Settings */}

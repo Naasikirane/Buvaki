@@ -34,7 +34,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
 }) => {
   // Navigation step state
   const [currentStep, setCurrentStep] = useState<ProceduralStep>('section_select');
-  const [selectedSection, setSelectedSection] = useState<'posts' | 'shorts' | 'longs'>('posts');
+  const [selectedSection, setSelectedSection] = useState<'longs' | 'posts'>('longs');
   const [comingSoonNotice, setComingSoonNotice] = useState<string | null>(null);
 
   // Post Format state
@@ -72,20 +72,15 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
   const [subId, setSubId] = useState(selectedSubId || subBuvakis[0]?.id || 'general');
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
-  const [flair, setFlair] = useState('Discussion');
-  const [tags, setTags] = useState<string[]>(['#Buvaki']);
+  const [flair, setFlair] = useState('Long Video');
+  const [tags, setTags] = useState<string[]>(['#LongVideo']);
   const [isSaving, setIsSaving] = useState(false);
 
   // Handlers
-  const handleSelectSection = (section: 'posts' | 'shorts' | 'longs') => {
+  const handleSelectSection = (section: 'longs' | 'posts') => {
     setSelectedSection(section);
     if (section === 'posts') {
       setCurrentStep('post_format_select');
-    } else if (section === 'shorts') {
-      setPostFormat('video');
-      setFlair('Shorts');
-      setTags(['#Shorts']);
-      setCurrentStep('upload_content');
     } else if (section === 'longs') {
       setPostFormat('video');
       setFlair('Long Video');
@@ -121,10 +116,8 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
     setIsUploading(true);
     setUploadProgress(15);
     setUploadStatusText(
-      selectedSection === 'shorts'
-        ? 'Uploading Short to Firebase...'
-        : selectedSection === 'longs'
-        ? 'Uploading Long Video to Firebase...'
+      selectedSection === 'longs'
+        ? 'Uploading Long Video...'
         : 'Uploading video...'
     );
 
@@ -132,7 +125,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
       file,
       currentUser?.id || 'creator',
       currentUser?.handle || currentUser?.username || 'buvaki_user',
-      selectedSection === 'shorts' ? 'short' : selectedSection === 'longs' ? 'long' : 'video',
+      selectedSection === 'longs' ? 'long' : 'video',
       file.name,
       (progress) => {
         setUploadProgress(Math.round(progress));
@@ -147,9 +140,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
         setUploadedMediaId(res.mediaId || null);
         setUploadProgress(100);
         setUploadStatusText(
-          selectedSection === 'shorts'
-            ? 'Short saved'
-            : selectedSection === 'longs'
+          selectedSection === 'longs'
             ? 'Long Video saved'
             : 'Video saved'
         );
@@ -190,7 +181,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
   };
 
   const handleUploadProceed = () => {
-    if (selectedSection === 'shorts' || postFormat === 'video') {
+    if (selectedSection === 'longs' || postFormat === 'video') {
       setCurrentStep('thumbnail_select');
     } else {
       // Sync text/content if writing discussion
@@ -207,8 +198,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
     setIsSaving(true);
     try {
       const chosenSub = subBuvakis.find((s) => s.id === subId) || subBuvakis[0];
-      const isShort = selectedSection === 'shorts';
-      const isLong = selectedSection === 'longs';
+      const isLong = selectedSection === 'longs' || postFormat === 'video';
 
       let resolvedVideoUrl = uploadedVideoUrl;
       let resolvedMediaId = uploadedMediaId;
@@ -237,7 +227,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
             videoFile,
             currentUser?.id || 'creator',
             currentUser?.handle || currentUser?.username || 'buvaki_user',
-            isShort ? 'short' : isLong ? 'long' : 'video',
+            isLong ? 'long' : 'video',
             videoFile.name
           );
           if (res.success && res.url) {
@@ -259,14 +249,14 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
         title: title.trim(),
         content: (content || textContent).trim(),
         authorId: currentUser?.id,
-        flair: flair.trim() || (isLong ? 'Long Video' : isShort ? 'Shorts' : 'Discussion'),
-        tags: tags.length > 0 ? tags : (isLong ? ['#LongVideo'] : isShort ? ['#Shorts'] : ['#Buvaki']),
-        type: isLong ? 'long' : isShort ? 'short' : postFormat,
-        isShort: isShort,
+        flair: flair.trim() || (isLong ? 'Long Video' : 'Discussion'),
+        tags: tags.length > 0 ? tags : (isLong ? ['#LongVideo'] : ['#Buvaki']),
+        type: isLong ? 'long' : postFormat,
+        isShort: false,
         isLong: isLong,
       };
 
-      if (isLong || isShort || postFormat === 'video') {
+      if (isLong) {
         const finalUrl = videoUrlInput.trim() || resolvedVideoUrl;
         if (!finalUrl || finalUrl.startsWith('blob:')) {
           alert('Video is still uploading. Please wait a few seconds and try again.');
@@ -277,10 +267,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
         postData.videoUrl = finalUrl;
         postData.mediaId = resolvedMediaId || undefined;
         postData.imageUrl = selectedThumbnail || autoThumbnail || undefined;
-        if (isShort && !postData.tags?.includes('#Shorts')) {
-          postData.tags = ['#Shorts', ...(postData.tags || [])];
-        }
-        if (isLong && !postData.tags?.includes('#LongVideo')) {
+        if (!postData.tags?.includes('#LongVideo')) {
           postData.tags = ['#LongVideo', ...(postData.tags || [])];
         }
       } else if (postFormat === 'image') {
@@ -367,12 +354,12 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
         {currentStep === 'upload_content' && (
           <UploadContentCard
             key="upload_content"
-            format={selectedSection === 'shorts' || selectedSection === 'longs' ? 'video' : postFormat}
-            isShort={selectedSection === 'shorts'}
+            format={selectedSection === 'longs' ? 'video' : postFormat}
+            isShort={false}
             isLong={selectedSection === 'longs'}
             onBack={() =>
               setCurrentStep(
-                selectedSection === 'shorts' || selectedSection === 'longs'
+                selectedSection === 'longs'
                   ? 'section_select'
                   : 'post_format_select'
               )
@@ -408,7 +395,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
         {currentStep === 'thumbnail_select' && (
           <ThumbnailCard
             key="thumbnail_select"
-            isShort={selectedSection === 'shorts'}
+            isShort={false}
             isLong={selectedSection === 'longs'}
             autoThumbnailUrl={autoThumbnail}
             customThumbnailUrl={customThumbnail}
@@ -424,7 +411,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
         {currentStep === 'post_details' && (
           <PostDetailsCard
             key="post_details"
-            isShort={selectedSection === 'shorts'}
+            isShort={false}
             isLong={selectedSection === 'longs'}
             title={title}
             setTitle={setTitle}
@@ -434,14 +421,14 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
             setFlair={setFlair}
             tags={tags}
             setTags={setTags}
-            postFormat={selectedSection === 'shorts' || selectedSection === 'longs' ? 'video' : postFormat}
+            postFormat={selectedSection === 'longs' ? 'video' : postFormat}
             thumbnailPreview={selectedThumbnail || autoThumbnail}
             isSaving={isSaving}
             uploadProgress={uploadProgress}
             uploadStatusText={uploadStatusText}
             onBack={() =>
               setCurrentStep(
-                selectedSection === 'shorts' || selectedSection === 'longs' || postFormat === 'video'
+                selectedSection === 'longs' || postFormat === 'video'
                   ? 'thumbnail_select'
                   : 'upload_content'
               )

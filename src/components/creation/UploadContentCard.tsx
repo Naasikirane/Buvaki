@@ -264,18 +264,10 @@ export const UploadContentCard: React.FC<UploadContentCardProps> = ({
                         <Upload className="w-6 h-6" />
                       </div>
                       <div className="text-sm font-semibold text-slate-800 mb-1">
-                        {isShort
-                          ? 'Choose vertical video'
-                          : isLong
-                          ? 'Choose long-form video'
-                          : 'Choose video file'}
+                        Choose long-form video
                       </div>
                       <p className="text-xs text-slate-500 mb-3 max-w-xs">
-                        {isShort
-                          ? 'Drop vertical 9:16 video here'
-                          : isLong
-                          ? 'Drop 16:9 widescreen video here'
-                          : 'Drag and drop video here'}
+                        Drop 16:9 widescreen video here (.mp4, .webm, .mov)
                       </p>
                       <span className="inline-flex items-center px-4 py-1.5 rounded-xl text-xs font-semibold bg-emerald-600 text-white shadow-sm hover:bg-emerald-700 transition-colors">
                         Browse Device
@@ -310,11 +302,7 @@ export const UploadContentCard: React.FC<UploadContentCardProps> = ({
                       <div className="flex items-center gap-1.5 text-xs text-emerald-700 font-medium">
                         <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                         <span>
-                          {isShort
-                            ? 'Short loaded. Vertical frame auto-captured!'
-                            : isLong
-                            ? 'Long video loaded. 16:9 frame auto-captured!'
-                            : 'Video loaded. Frame auto-captured!'}
+                          Long video loaded. 16:9 frame auto-captured!
                         </span>
                       </div>
                     </div>
@@ -324,11 +312,7 @@ export const UploadContentCard: React.FC<UploadContentCardProps> = ({
                 /* URL Mode */
                 <div className="flex flex-col gap-2">
                   <label className="text-xs font-semibold text-slate-700">
-                    {isShort
-                      ? 'YouTube Shorts or Video URL'
-                      : isLong
-                      ? 'YouTube Video or Long Stream URL'
-                      : 'Video or YouTube URL'}
+                    YouTube Video or Long Stream URL
                   </label>
                   <div className="relative">
                     <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -357,16 +341,16 @@ export const UploadContentCard: React.FC<UploadContentCardProps> = ({
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-col gap-2.5">
                 <div className="text-xs font-bold text-slate-800 flex items-center gap-2">
                   <Film className="w-4 h-4 text-emerald-600" />
-                  <span>{isShort ? 'Shorts Format Guidelines' : isLong ? 'Long Video Specifications' : 'Video Guidelines'}</span>
+                  <span>Long Video Specifications</span>
                 </div>
                 <div className="text-xs text-slate-600 flex flex-col gap-1.5">
                   <div className="flex items-center gap-2">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-                    <span>{isShort ? 'Aspect ratio: 9:16 vertical format' : 'Aspect ratio: 16:9 widescreen format'}</span>
+                    <span>Aspect ratio: 16:9 widescreen format</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-                    <span>{isShort ? 'Duration: Up to 60 seconds' : 'Duration: 1+ minute long-form'}</span>
+                    <span>Duration: Long-form and documentary videos</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />

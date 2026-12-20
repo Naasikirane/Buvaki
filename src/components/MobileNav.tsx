@@ -67,32 +67,34 @@ export const MobileNav: React.FC<MobileNavProps> = ({
       {/* Bottom Navigation Bar (Mobile only) */}
       <nav className="lg:hidden flex fixed bottom-0 left-0 right-0 z-40 bg-white/95 border-t border-slate-200 backdrop-blur-lg px-2 py-1.5 items-center justify-around shadow-2xl max-w-md mx-auto">
         
-        {/* Home / Feed Tab */}
+        {/* Longs Tab (Primary Home Screen) */}
         <button
           onClick={() => {
             onToggleSavedOnly(false);
-            setViewMode('feed');
+            setViewMode('longs');
           }}
           className={`flex flex-col items-center gap-1 p-2 rounded-xl transition-all ${
-            viewMode === 'feed' && !showSavedOnly ? 'text-slate-900 font-bold' : 'text-slate-500 hover:text-slate-900'
+            viewMode === 'longs' && !showSavedOnly ? 'text-slate-900 font-bold' : 'text-slate-500 hover:text-slate-900'
           }`}
+          title="Longs"
         >
-          <Home className="w-5 h-5" />
-          <span className="text-[10px]">Home</span>
+          <Tv className="w-5 h-5" />
+          <span className="text-[10px]">Longs</span>
         </button>
 
-        {/* Shorts Tab */}
+        {/* Saved Library Tab */}
         <button
           onClick={() => {
-            onToggleSavedOnly(false);
-            setViewMode('shorts');
+            onToggleSavedOnly(!showSavedOnly);
+            setViewMode('longs');
           }}
           className={`flex flex-col items-center gap-1 p-2 rounded-xl transition-all ${
-            viewMode === 'shorts' ? 'text-pink-600 font-bold' : 'text-slate-500 hover:text-slate-900'
+            showSavedOnly ? 'text-emerald-600 font-bold' : 'text-slate-500 hover:text-slate-900'
           }`}
+          title="Saved Library"
         >
-          <Clapperboard className="w-5 h-5" />
-          <span className="text-[10px]">Shorts</span>
+          <Bookmark className="w-5 h-5" />
+          <span className="text-[10px]">Saved</span>
         </button>
 
         {/* Center Floating (+) Post Button */}
@@ -108,20 +110,6 @@ export const MobileNav: React.FC<MobileNavProps> = ({
           aria-label={t.createPost}
         >
           <Plus className="w-6 h-6 stroke-[3]" />
-        </button>
-
-        {/* Longs Tab */}
-        <button
-          onClick={() => {
-            onToggleSavedOnly(false);
-            setViewMode('longs');
-          }}
-          className={`flex flex-col items-center gap-1 p-2 rounded-xl transition-all ${
-            viewMode === 'longs' ? 'text-violet-600 font-bold' : 'text-slate-500 hover:text-slate-900'
-          }`}
-        >
-          <Tv className="w-5 h-5" />
-          <span className="text-[10px]">Longs</span>
         </button>
 
         {/* You / Profile Tab */}
@@ -218,32 +206,12 @@ export const MobileNav: React.FC<MobileNavProps> = ({
               <button
                 onClick={() => {
                   onToggleSavedOnly(false);
-                  setViewMode('feed');
-                  onCloseMobileSidebar();
-                }}
-                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200"
-              >
-                <Home className="w-4 h-4 text-slate-900" /> Home
-              </button>
-              
-              <button
-                onClick={() => {
-                  setViewMode('shorts');
-                  onCloseMobileSidebar();
-                }}
-                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-pink-700 bg-pink-50 hover:bg-pink-100"
-              >
-                <Clapperboard className="w-4 h-4 text-pink-600" /> Shorts
-              </button>
-
-              <button
-                onClick={() => {
                   setViewMode('longs');
                   onCloseMobileSidebar();
                 }}
-                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-violet-700 bg-violet-50 hover:bg-violet-100"
+                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-900 bg-slate-100 hover:bg-slate-200"
               >
-                <Tv className="w-4 h-4 text-violet-600" /> Longs
+                <Tv className="w-4 h-4 text-violet-600" /> Longs (Home)
               </button>
 
               <button

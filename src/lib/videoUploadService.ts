@@ -41,8 +41,12 @@ export async function uploadMediaFile(
         storageProvider: 'firebase_cloud_storage',
       };
     }
-  } catch (fbErr) {
-    console.warn('[VideoUploadService] Firebase Cloud Storage direct upload notice, using resilient server fallback:', fbErr);
+  } catch (fbErr: any) {
+    if (fbErr?.code === 'storage/unauthorized') {
+      console.info('[VideoUploadService] Firebase Cloud Storage direct rules pending in Firebase Console, using high-performance server vault fallback.');
+    } else {
+      console.warn('[VideoUploadService] Direct storage upload encountered notice, seamlessly falling back to server vault:', fbErr);
+    }
   }
 
   // 2. FALLBACK: Resilient server media vault

@@ -4,7 +4,7 @@ import { getTranslation } from '../lib/translations';
 import { 
   Search, 
   Plus, 
-  Bell, 
+  Heart, 
   MoreVertical,
   X, 
   LogIn,
@@ -33,6 +33,7 @@ interface NavbarProps {
   onToggleSidebar?: () => void;
   onToggleMobileSidebar?: () => void;
   onOpenLanguage?: () => void;
+  onLogoClick?: () => void;
   theme?: string;
 }
 
@@ -63,6 +64,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   notifications,
   onToggleSidebar,
   onOpenLanguage,
+  onLogoClick,
   theme = 'light'
 }) => {
   const t = getTranslation(selectedLanguage.code);
@@ -87,7 +89,9 @@ export const Navbar: React.FC<NavbarProps> = ({
       <header className={`fixed top-0 inset-x-0 z-50 w-full border-b transition-colors ${
         theme === 'dark' ? 'bg-[#0f0f0f] border-white/10' : 'bg-white border-white'
       }`}>
-        <div className="w-full h-14 flex items-center justify-between pr-3 sm:pr-4 lg:pr-6 gap-2 sm:gap-4">
+        <div className={`w-full h-14 flex items-center justify-between pr-3 sm:pr-4 lg:pr-6 gap-2 sm:gap-4 ${
+          onToggleSidebar ? '' : 'pl-4 sm:pl-5 lg:pl-6'
+        }`}>
           
           {/* Left: Hamburger Menu & YouTube-Style Brand Logo */}
           <div className="flex items-center min-w-0 shrink-0">
@@ -95,7 +99,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <div className="w-12 lg:w-[72px] flex items-center justify-center shrink-0">
                 <button
                   onClick={onToggleSidebar}
-                  className={`w-10 h-10 flex items-center justify-center rounded-full transition-colors focus:outline-none ${
+                  className={`w-10 h-10 flex items-center justify-center rounded-[10px] transition-colors focus:outline-none ${
                     theme === 'dark' ? 'hover:bg-white/10 text-white' : 'hover:bg-black/5 text-[#0f0f0f]'
                   }`}
                   title="Guide"
@@ -108,46 +112,67 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             <button
               onClick={() => {
-                if (viewMode !== 'feed') {
-                  setViewMode('feed');
-                } else if (searchQuery) {
+                if (viewMode !== 'longs') {
+                  setViewMode('longs');
+                }
+                if (searchQuery) {
                   setSearchQuery('');
                   setIsSearchExpanded(false);
                 }
+                if (onLogoClick) {
+                  onLogoClick();
+                }
               }}
-              className="flex items-end gap-1.5 focus:outline-none h-14 pb-[22px] group"
+              className="flex items-center gap-1.5 focus:outline-none h-14 group"
               aria-label="Buvaki home"
             >
-              {/* Thumbs Up Icon: Filled with Deep Sky Blue, aligned to base */}
-              <div className="relative flex items-end justify-center shrink-0 w-[22px] h-[21px] group-hover:opacity-90 transition-opacity">
+              {/* Pink Viewfinder / Play Icon */}
+              <div className="relative flex items-center justify-center shrink-0 w-7 h-7 group-hover:opacity-90 transition-opacity">
                 <svg
-                  viewBox="1 1.25 21.75 21.5"
+                  viewBox="0 0 100 100"
                   fill="none"
                   xmlns="http://www.w3.org/2000/svg"
                   className="w-full h-full"
                 >
-                  {/* Hand & Thumb Body filled with Deep Sky Blue */}
                   <path
-                    d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"
-                    fill="#00BFFF"
-                    stroke="#00BFFF"
-                    strokeWidth="1.5"
+                    d="M 14 28 L 14 14 L 28 14 M 72 14 L 86 14 L 86 28 M 14 72 L 14 86 L 28 86 M 72 86 L 86 86 L 86 72"
+                    fill="none"
+                    stroke="#ff235a"
+                    strokeWidth="6"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
-                  {/* Wrist Cuff divider matching the screenshot */}
+                  <rect
+                    x="24"
+                    y="24"
+                    width="52"
+                    height="52"
+                    rx="4"
+                    fill="none"
+                    stroke="#ff235a"
+                    strokeWidth="5"
+                  />
                   <path
-                    d="M7 10v12"
-                    stroke={theme === 'dark' ? '#0f0f0f' : '#ffffff'}
-                    strokeWidth="1.75"
+                    d="M 31 36.5 L 69 36.5 M 31 45.5 L 59 45.5 M 31 54.5 L 65 54.5 M 31 63.5 L 51 63.5"
+                    fill="none"
+                    stroke="#ff659c"
+                    strokeWidth="4"
                     strokeLinecap="round"
+                  />
+                  <path
+                    d="M 43 36.8 C 43 35.2 44.8 34.2 46.2 35.1 L 66.8 48.3 C 68.1 49.1 68.1 50.9 66.8 51.7 L 46.2 64.9 C 44.8 65.8 43 64.8 43 63.2 Z"
+                    fill="none"
+                    stroke="#ff235a"
+                    strokeWidth="5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
                   />
                 </svg>
               </div>
 
-              {/* YouTube Typography Brand Title & KE superscript badge aligned on base */}
+              {/* Brand Title & KE superscript badge */}
               <div className="relative inline-flex items-end">
-                <span className={`text-[19px] font-bold tracking-tighter lowercase leading-none ${
+                <span className={`font-['Ubuntu',sans-serif] text-[19px] font-bold tracking-tight lowercase leading-none ${
                   theme === 'dark' ? 'text-white' : 'text-[#0f0f0f]'
                 }`}>
                   buvaki
@@ -162,7 +187,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Center: Desktop Search Bar (Exact YouTube Search Box & Voice Mic) */}
           <div className="hidden md:flex flex-1 max-w-2xl mx-auto items-center justify-center px-4">
             <div ref={searchBoxRef} className="relative flex items-center w-full max-w-[540px] lg:max-w-[580px] h-10">
-              <div className={`flex-1 flex items-center h-full border rounded-l-full px-4 transition-all ${
+              <div className={`flex-1 flex items-center h-full border rounded-l-[10px] px-4 transition-all ${
                 theme === 'dark'
                   ? 'border-white/20 focus-within:border-[#3ea6ff] bg-[#121212]'
                   : 'border-[#cccccc] focus-within:border-[#1c62b9] focus-within:shadow-[inset_0_1px_2px_rgba(0,0,0,0.08)] bg-white'
@@ -188,7 +213,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 )}
               </div>
               <button
-                className={`h-full px-6 border border-l-0 rounded-r-full flex items-center justify-center transition-colors ${
+                className={`h-full px-6 border border-l-0 rounded-r-[10px] flex items-center justify-center transition-colors ${
                   theme === 'dark'
                     ? 'bg-[#222222] hover:bg-[#272727] border-white/20 text-white'
                     : 'bg-[#f8f8f8] hover:bg-[#f0f0f0] border-[#cccccc] text-[#0f0f0f]'
@@ -235,7 +260,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={() => {
                 if (searchQuery) setSearchQuery('');
               }}
-              className={`w-10 h-10 ml-3 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+              className={`w-10 h-10 ml-3 rounded-[10px] flex items-center justify-center shrink-0 transition-colors ${
                 theme === 'dark'
                   ? 'bg-[#222222] hover:bg-[#272727] text-white'
                   : 'bg-[#f2f2f2] hover:bg-[#e5e5e5] text-[#0f0f0f]'
@@ -252,7 +277,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* Mobile-only Collapsible Search */}
             <div className="md:hidden relative flex items-center">
               {isSearchExpanded || searchQuery ? (
-                <div className="flex items-center gap-2 bg-[#f2f2f2] border border-[#cccccc] rounded-full px-3 py-1.5 shadow-md w-44 sm:w-56 transition-all duration-200">
+                <div className="flex items-center gap-2 bg-[#f2f2f2] border border-[#cccccc] rounded-[10px] px-3 py-1.5 shadow-md w-44 sm:w-56 transition-all duration-200">
                   <Search className="w-4 h-4 text-[#606060] shrink-0" />
                   <input
                     type="text"
@@ -267,7 +292,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       setSearchQuery('');
                       setIsSearchExpanded(false);
                     }}
-                    className="text-[#606060] hover:text-[#0f0f0f] p-0.5 rounded-full hover:bg-black/5 transition-colors"
+                    className="text-[#606060] hover:text-[#0f0f0f] p-0.5 rounded-[10px] hover:bg-black/5 transition-colors"
                     title="Close search"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -276,7 +301,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               ) : (
                 <button
                   onClick={() => setIsSearchExpanded(true)}
-                  className="p-2 rounded-full hover:bg-black/5 text-[#0f0f0f] transition-all"
+                  className="p-2 rounded-[10px] hover:bg-black/5 text-[#0f0f0f] transition-all"
                   title="Search"
                   aria-label="Search"
                 >
@@ -288,7 +313,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* Desktop Quick Action: "+ Create" YouTube Pill Button */}
             <button
               onClick={onOpenCreatePost}
-              className={`hidden sm:flex items-center gap-2 px-3.5 py-1.5 rounded-full text-sm font-medium transition-colors ${
+              className={`hidden sm:flex items-center gap-2 px-3.5 py-1.5 rounded-[10px] text-sm font-medium transition-colors ${
                 theme === 'dark'
                   ? 'bg-[#272727] hover:bg-[#3f3f3f] text-white'
                   : 'bg-[#f2f2f2] hover:bg-[#e5e5e5] text-[#0f0f0f]'
@@ -302,13 +327,13 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* Desktop & Mobile: Notifications Bell Icon with YouTube 9+ Badge */}
             <button
               onClick={onOpenNotifications}
-              className={`relative p-2.5 rounded-full transition-colors ${
+              className={`relative p-2.5 rounded-[10px] transition-colors ${
                 theme === 'dark' ? 'text-white hover:bg-white/10' : 'text-[#0f0f0f] hover:bg-black/5'
               }`}
               title="Notifications"
               aria-label="Notifications"
             >
-              <Bell className="w-5 h-5 stroke-[1.75]" />
+              <Heart className="w-5 h-5 stroke-[1.75]" />
               {unreadCount > 0 && (
                 <span className="absolute top-1 right-1 px-1 min-w-[16px] h-4 rounded-full bg-[#cc0000] text-white text-[9px] font-bold flex items-center justify-center border-2 border-white">
                   {unreadCount > 9 ? '9+' : unreadCount}
@@ -333,7 +358,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             ) : (
               <button
                 onClick={onOpenAuth}
-                className="flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-[#065fd4] hover:bg-[#def1ff] text-[#065fd4] font-medium text-sm transition-colors"
+                className="flex items-center gap-2 px-3.5 py-1.5 rounded-[10px] border border-[#065fd4] hover:bg-[#def1ff] text-[#065fd4] font-medium text-sm transition-colors"
               >
                 <UserIcon className="w-4 h-4 stroke-[2]" />
                 <span>Sign in</span>
@@ -344,7 +369,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="relative">
               <button
                 onClick={() => setIsMenuOpen(!isMenuOpen)}
-                className={`p-2.5 rounded-full transition-colors ${
+                className={`p-2.5 rounded-[10px] transition-colors ${
                   theme === 'dark' ? 'text-white hover:bg-white/10' : 'text-[#0f0f0f] hover:bg-black/5'
                 }`}
                 aria-label="More options"
@@ -404,7 +429,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       className="sm:hidden w-full px-4 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100 flex items-center justify-between"
                     >
                       <div className="flex items-center gap-2.5">
-                        <Bell className="w-4 h-4 text-slate-400" />
+                        <Heart className="w-4 h-4 text-slate-400" />
                         <span>Notifications</span>
                       </div>
                       {unreadCount > 0 && (

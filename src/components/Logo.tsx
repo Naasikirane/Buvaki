@@ -21,37 +21,54 @@ export const Logo: React.FC<LogoProps> = ({
   const activeSize = (typeof size === 'string' && sizeMap[size]) ? sizeMap[size] : sizeMap.sm;
 
   return (
-    <div className={`inline-flex items-end ${activeSize.gap} select-none ${className}`}>
-      {/* Thumbs Up Icon: Filled with Deep Sky Blue */}
-      <div className={`relative flex items-end justify-center shrink-0 ${activeSize.icon}`}>
+    <div className={`inline-flex items-center ${activeSize.gap} select-none ${className}`}>
+      {/* Pink Viewfinder / Play Icon */}
+      <div className={`relative flex items-center justify-center shrink-0 ${activeSize.icon}`}>
         <svg
-          viewBox="1 1.25 21.75 21.5"
+          viewBox="0 0 100 100"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
           className="w-full h-full transform transition-all duration-300 hover:scale-105"
         >
-          {/* Hand & Thumb Body filled with Deep Sky Blue */}
           <path
-            d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"
-            fill="#00BFFF"
-            stroke="#00BFFF"
-            strokeWidth="1.5"
+            d="M 14 28 L 14 14 L 28 14 M 72 14 L 86 14 L 86 28 M 14 72 L 14 86 L 28 86 M 72 86 L 86 86 L 86 72"
+            fill="none"
+            stroke="#ff235a"
+            strokeWidth="6"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          {/* Wrist Cuff divider matching the screenshot */}
+          <rect
+            x="24"
+            y="24"
+            width="52"
+            height="52"
+            rx="4"
+            fill="none"
+            stroke="#ff235a"
+            strokeWidth="5"
+          />
           <path
-            d="M7 10v12"
-            className="stroke-white dark:stroke-[#0f0f0f]"
-            strokeWidth="1.75"
+            d="M 31 36.5 L 69 36.5 M 31 45.5 L 59 45.5 M 31 54.5 L 65 54.5 M 31 63.5 L 51 63.5"
+            fill="none"
+            stroke="#ff659c"
+            strokeWidth="4"
             strokeLinecap="round"
+          />
+          <path
+            d="M 43 36.8 C 43 35.2 44.8 34.2 46.2 35.1 L 66.8 48.3 C 68.1 49.1 68.1 50.9 66.8 51.7 L 46.2 64.9 C 44.8 65.8 43 64.8 43 63.2 Z"
+            fill="none"
+            stroke="#ff235a"
+            strokeWidth="5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
           />
         </svg>
       </div>
 
-      {/* Brand Typography in the clean YouTube Video Style */}
+      {/* Brand Typography */}
       {showText && (
-        <span className={`font-bold tracking-tight ${activeSize.text} leading-none drop-shadow-xs font-sans`}>
+        <span className={`font-['Ubuntu',sans-serif] font-bold tracking-tight ${activeSize.text} leading-none drop-shadow-xs`}>
           buvaki
         </span>
       )}

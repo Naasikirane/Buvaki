@@ -3,6 +3,7 @@ import path from "path";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import { setupMediaRoutes } from "./server/mediaManager";
+import { createApiRouter } from "./server/apiRouter";
 
 async function startServer() {
   const app = express();
@@ -12,6 +13,10 @@ async function startServer() {
 
   // Mount media storage, video streaming and referential asset management
   setupMediaRoutes(app);
+
+  // Mount Buvaki REST API for Native Desktop Apps (Python PyQt/Tkinter) and Web
+  app.use("/api", createApiRouter());
+  app.get("/docs", (req, res) => res.redirect("/api/docs"));
 
   // Google Translate & Gemini AI Translation endpoint
   app.post("/api/translate", async (req, res) => {
@@ -143,8 +148,7 @@ async function startServer() {
     const DOMAIN = 'https://buvaki.com';
     const staticEntries = [
       { loc: `${DOMAIN}/`, priority: '1.0', changefreq: 'daily' },
-      { loc: `${DOMAIN}/shorts`, priority: '0.9', changefreq: 'daily' },
-      { loc: `${DOMAIN}/longs`, priority: '0.9', changefreq: 'daily' },
+      { loc: `${DOMAIN}/longs`, priority: '1.0', changefreq: 'daily' },
       { loc: `${DOMAIN}/chat`, priority: '0.8', changefreq: 'daily' },
       { loc: `${DOMAIN}/explore`, priority: '0.8', changefreq: 'weekly' },
     ];

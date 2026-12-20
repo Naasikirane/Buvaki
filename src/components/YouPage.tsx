@@ -35,7 +35,8 @@ import {
   Info,
   MessageSquare,
   Smile,
-  AtSign
+  AtSign,
+  Code2
 } from 'lucide-react';
 import { Post, User } from '../types';
 import { formatRealTimestamp } from '../lib/timeUtils';
@@ -98,7 +99,7 @@ export const YouPage: React.FC<YouPageProps> = ({
   // 'overview' corresponds to You_expectations.png
   // 'channel' corresponds to You_expectations2.png
   const [subView, setSubView] = useState<'overview' | 'channel'>('overview');
-  const [channelTab, setChannelTab] = useState<'videos' | 'shorts' | 'playlists' | 'posts' | 'about'>('videos');
+  const [channelTab, setChannelTab] = useState<'videos' | 'playlists' | 'posts' | 'about'>('videos');
   const [isBioExpanded, setIsBioExpanded] = useState(false);
   const [channelSearchOpen, setChannelSearchOpen] = useState(false);
   const [channelSearchQuery, setChannelSearchQuery] = useState('');
@@ -1089,6 +1090,17 @@ export const YouPage: React.FC<YouPageProps> = ({
                   <MessageSquare className="w-4 h-4" />
                   <span>Manage posts</span>
                 </button>
+
+                <a
+                  href="/api/docs"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-2 rounded-full bg-violet-50 hover:bg-violet-100 text-sm font-semibold text-violet-700 transition-colors flex items-center gap-2 cursor-pointer"
+                  title="Open Python Desktop REST API Documentation & SDK"
+                >
+                  <Code2 className="w-4 h-4 text-violet-600" />
+                  <span>Python Desktop API</span>
+                </a>
               </div>
 
             </div>
@@ -1098,7 +1110,7 @@ export const YouPage: React.FC<YouPageProps> = ({
           {/* Channel Tabs Bar: videos, shorts, playlists, posts, about */}
           <div className="flex items-center justify-between border-b border-[#0000001a] mt-8">
             <div className="flex items-center gap-6 sm:gap-8 overflow-x-auto no-scrollbar">
-              {(['videos', 'shorts', 'playlists', 'posts', 'about'] as const).map((tab) => (
+              {(['videos', 'playlists', 'posts', 'about'] as const).map((tab) => (
                 <button
                   key={tab}
                   onClick={() => setChannelTab(tab)}
@@ -1251,73 +1263,6 @@ export const YouPage: React.FC<YouPageProps> = ({
                       </div>
                     </div>
                   ))}
-              </div>
-            </div>
-          )}
-
-          {/* Tab Content: Shorts */}
-          {channelTab === 'shorts' && (
-            <div className="mt-6">
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-                {/* User's uploaded shorts */}
-                {cleanUserPosts
-                  .filter((p) => (p.isShort || p.type === 'short' || p.tags?.some(t => t.toLowerCase() === '#shorts')) && (channelSearchQuery ? p.title.toLowerCase().includes(channelSearchQuery.toLowerCase()) : true))
-                  .map((post) => (
-                    <div 
-                      key={post.id}
-                      onClick={() => onSelectPost ? onSelectPost(post) : handleOpenVideo(post.title, displayName, post.imageUrl || post.videoUrl || displayAvatar)}
-                      className="group cursor-pointer flex flex-col"
-                    >
-                      <div className="relative aspect-[9/16] w-full rounded-xl overflow-hidden bg-slate-900">
-                        {post.imageUrl ? (
-                          <img
-                            src={post.imageUrl}
-                            alt={post.title}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                            referrerPolicy="no-referrer"
-                          />
-                        ) : post.videoUrl ? (
-                          <video src={post.videoUrl} className="w-full h-full object-cover" preload="metadata" />
-                        ) : (
-                          <div className="w-full h-full bg-linear-to-b from-purple-900 to-slate-900 flex items-center justify-center text-white">
-                            <Play className="w-8 h-8 fill-white" />
-                          </div>
-                        )}
-                        <div className="absolute bottom-2 left-2 right-2 text-white">
-                          <p className="text-xs font-semibold line-clamp-2 drop-shadow">
-                            {post.title}
-                          </p>
-                          <span className="text-[10px] text-white/80 font-medium">
-                            {post.score || 1} views
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-
-                {[1, 2, 3, 4, 5].map((idx) => (
-                  <div 
-                    key={idx}
-                    onClick={() => handleOpenVideo(`Story Short #${idx}`, displayName, displayAvatar)}
-                    className="group cursor-pointer flex flex-col"
-                  >
-                    <div className="relative aspect-[9/16] w-full rounded-xl overflow-hidden bg-slate-900">
-                      <img
-                        src={`https://images.unsplash.com/photo-${1578632767115 + idx * 1000}?w=400&auto=format&fit=crop&q=80`}
-                        alt={`Short ${idx}`}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                      />
-                      <div className="absolute bottom-2 left-2 right-2 text-white">
-                        <p className="text-xs font-semibold line-clamp-2 drop-shadow">
-                          {idx === 1 ? 'When the dragon awakened... 🐉' : `Epic animated scene #${idx}`}
-                        </p>
-                        <span className="text-[10px] text-white/80 font-medium">
-                          {idx * 12}K views
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                ))}
               </div>
             </div>
           )}
