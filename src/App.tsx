@@ -2,7 +2,9 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Navbar } from './components/Navbar';
 import { HomeGrid } from './components/HomeGrid';
 import { CreatePage } from './components/CreatePage';
+import { WatchPage } from './components/WatchPage';
 import {
+  Post,
   User,
   NotificationItem,
   ViewMode,
@@ -15,10 +17,18 @@ import {
   subscribeToAuthState,
 } from './lib/firebase';
 
-type AppPage = 'home' | 'create';
+type AppRoute =
+  | { page: 'home' }
+  | { page: 'create' }
+  | { page: 'watch'; postId: string };
 
-function getPageFromPath(pathname: string): AppPage {
-  return pathname === '/create' ? 'create' : 'home';
+function getRouteFromPath(pathname: string): AppRoute {
+  if (pathname === '/create') return { page: 'create' };
+  const watchMatch = pathname.match(/^\/watch\/([^/]+)$/);
+  if (watchMatch) {
+    return { page: 'watch', postId: decodeURIComponent(watchMatch[1]) };
+  }
+  return { page: 'home' };
 }
 
 export default function App() {
@@ -42,9 +52,10 @@ export default function App() {
   });
 
   const [isSigningIn, setIsSigningIn] = useState(false);
-  const [activePage, setActivePage] = useState<AppPage>(() =>
-    getPageFromPath(window.location.pathname)
+  const [route, setRoute] = useState<AppRoute>(() =>
+    getRouteFromPath(window.location.pathname)
   );
+  const [selectedPost, setSelectedPost] = useState<Post | null>(null);
 
   const [notifications] = useState<NotificationItem[]>(() => {
     const saved = localStorage.getItem('buvaki_notifs');
@@ -71,18 +82,24 @@ export default function App() {
   const [viewMode, setViewMode] = useState<ViewMode>('longs');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const navigateTo = useCallback((page: AppPage) => {
-    const targetPath = page === 'create' ? '/create' : '/';
-    if (window.location.pathname !== targetPath) {
-      window.history.pushState({ page }, '', targetPath);
+  const navigateTo = useCallback((nextRoute: AppRoute, post?: Post | null) => {
+    let targetPath = '/';
+    if (nextRoute.page === 'create') {
+      targetPath = '/create';
+    } else if (nextRoute.page === 'watch') {
+      targetPath = `/watch/${encodeURIComponent(nextRoute.postId)}`;
     }
-    setActivePage(page);
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState(nextRoute, '', targetPath);
+    }
+    setSelectedPost(post ?? null);
+    setRoute(nextRoute);
     window.scrollTo({ top: 0 });
   }, []);
 
   useEffect(() => {
     const handlePopState = () => {
-      setActivePage(getPageFromPath(window.location.pathname));
+      setRoute(getRouteFromPath(window.location.pathname));
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -98,8 +115,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    document.title = activePage === 'create' ? 'Upload video — Buvaki' : 'Buvaki';
-  }, [activePage]);
+    if (route.page === 'create') {
+      document.title = 'Upload video — Buvaki';
+    } else if (route.page === 'home') {
+      document.title = 'Buvaki';
+    }
+  }, [route.page]);
 
   const handleSignIn = useCallback(async () => {
     if (isSigningIn) return;
@@ -123,28 +144,41 @@ export default function App() {
         viewMode={viewMode}
         setViewMode={(mode) => {
           setViewMode(mode);
-          if (activePage !== 'home') navigateTo('home');
+          if (route.page !== 'home') navigateTo({ page: 'home' });
         }}
         searchQuery={searchQuery}
         setSearchQuery={(q) => {
           setSearchQuery(q);
-          if (q && activePage !== 'home') navigateTo('home');
+          if (q && route.page !== 'home') navigateTo({ page: 'home' });
         }}
         currentUser={currentUser}
         selectedLanguage={selectedLanguage}
-        onOpenCreatePost={() => navigateTo('create')}
+        onOpenCreatePost={() => navigateTo({ page: 'create' })}
         onOpenNotifications={() => {}}
         onOpenProfile={() => {}}
         onOpenAuth={handleSignIn}
-        onLogoClick={() => navigateTo('home')}
+        onLogoClick={() => navigateTo({ page: 'home' })}
         notifications={notifications}
       />
       <main>
-        {activePage === 'create' ? (
+        {route.page === 'create' ? (
           <CreatePage
             currentUser={currentUser}
-            onBack={() => navigateTo('home')}
-            onPublished={() => navigateTo('home')}
+            onBack={() => navigateTo({ page: 'home' })}
+            onPublished={() => navigateTo({ page: 'home' })}
+            onSignIn={handleSignIn}
+            isSigningIn={isSigningIn}
+          />
+        ) : route.page === 'watch' ? (
+          <WatchPage
+            postId={route.postId}
+            initialPost={selectedPost}
+            currentUser={currentUser}
+            onBack={() => navigateTo({ page: 'home' })}
+            onTagClick={(tag) => {
+              setSearchQuery(tag);
+              navigateTo({ page: 'home' });
+            }}
             onSignIn={handleSignIn}
             isSigningIn={isSigningIn}
           />
@@ -152,6 +186,9 @@ export default function App() {
           <HomeGrid
             searchQuery={searchQuery}
             onClearSearch={() => setSearchQuery('')}
+            onSelectPost={(post) =>
+              navigateTo({ page: 'watch', postId: post.id }, post)
+            }
           />
         )}
       </main>

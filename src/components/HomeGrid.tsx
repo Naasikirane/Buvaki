@@ -5,7 +5,7 @@ import {
   onSnapshot,
   query,
 } from 'firebase/firestore';
-import { Film, Heart, MessageSquare, Play, RefreshCw, X } from 'lucide-react';
+import { Film, Heart, Play, RefreshCw } from 'lucide-react';
 import { Post } from '../types';
 import {
   db,
@@ -24,6 +24,7 @@ import {
 interface HomeGridProps {
   searchQuery: string;
   onClearSearch: () => void;
+  onSelectPost: (post: Post) => void;
 }
 
 function formatCompactCount(count: number): string {
@@ -41,18 +42,6 @@ function isLongformVideoPost(post: Post): boolean {
   if (post.isLong || post.type === 'long') return true;
   if (post.type === 'video') return true;
   return Boolean(post.videoUrl && post.videoUrl.trim().length > 0);
-}
-
-function isPlayableRemoteOrLocalUrl(url?: string): boolean {
-  if (!url) return false;
-  const trimmed = url.trim();
-  if (!trimmed) return false;
-  if (trimmed.startsWith('local-media:') || trimmed.startsWith('blob:')) return false;
-  return (
-    trimmed.startsWith('https://') ||
-    trimmed.startsWith('http://') ||
-    trimmed.startsWith('/')
-  );
 }
 
 function getInitials(name?: string): string {
@@ -101,7 +90,7 @@ const VideoCard: React.FC<VideoCardProps> = ({ post, onSelect }) => {
         type="button"
         onClick={() => onSelect(post)}
         className="text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0f0f0f] focus-visible:ring-offset-2 rounded-[10px]"
-        aria-label={`Preview ${post.title}`}
+        aria-label={`Watch ${post.title}`}
       >
         {/* 16:9 Thumbnail Frame */}
         <div className="relative aspect-video w-full rounded-[10px] overflow-hidden bg-[#f2f2f2] ring-1 ring-inset ring-black/5">
@@ -210,169 +199,14 @@ const CardSkeleton: React.FC = () => (
   </div>
 );
 
-interface PreviewModalProps {
-  post: Post;
-  onClose: () => void;
-}
-
-const VideoPreviewModal: React.FC<PreviewModalProps> = ({ post, onClose }) => {
-  const [videoError, setVideoError] = useState(false);
-  const [thumbFailed, setThumbFailed] = useState(false);
-  const [avatarFailed, setAvatarFailed] = useState(false);
-  const canAttemptVideo = isPlayableRemoteOrLocalUrl(post.videoUrl) && !videoError;
-  const thumbnailSrc = post.imageUrl || '';
-  const timestampSource = post.createdAt || post.timestamp;
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [onClose]);
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-[2px] p-4 sm:p-6"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label={post.title}
-    >
-      <div
-        className="w-full max-w-4xl bg-white rounded-[12px] overflow-hidden shadow-2xl max-h-[90vh] flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Video / Poster Surface */}
-        <div className="relative aspect-video w-full bg-[#0f0f0f] shrink-0">
-          {canAttemptVideo ? (
-            <video
-              src={post.videoUrl}
-              poster={thumbnailSrc || undefined}
-              controls
-              autoPlay
-              playsInline
-              onError={() => setVideoError(true)}
-              className="w-full h-full object-contain bg-black"
-            />
-          ) : (
-            <div className="relative w-full h-full flex items-center justify-center bg-[#111111]">
-              {thumbnailSrc && !thumbFailed ? (
-                <img
-                  src={thumbnailSrc}
-                  alt={post.title}
-                  referrerPolicy="no-referrer"
-                  onError={() => setThumbFailed(true)}
-                  className="w-full h-full object-contain"
-                />
-              ) : (
-                <Film className="w-12 h-12 text-white/30" />
-              )}
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-5 py-4 flex items-end justify-between gap-3">
-                <p className="text-xs sm:text-sm text-white/90">
-                  Video stream isn&apos;t available to play yet. Showing thumbnail preview.
-                </p>
-              </div>
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close preview"
-            className="absolute top-3 right-3 w-9 h-9 rounded-[10px] bg-black/65 hover:bg-black/85 text-white flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Details */}
-        <div className="p-5 sm:p-6 overflow-y-auto">
-          <h2 className="text-lg sm:text-xl font-semibold text-[#0f0f0f] leading-snug tracking-[-0.015em]">
-            {post.title}
-          </h2>
-
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#0f0f0f]/10">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-full overflow-hidden shrink-0 bg-[#e5e5e5] ring-1 ring-black/8 flex items-center justify-center">
-                {post.author?.avatar && !avatarFailed ? (
-                  <img
-                    src={post.author.avatar}
-                    alt={post.author.username}
-                    referrerPolicy="no-referrer"
-                    onError={() => setAvatarFailed(true)}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <span className="text-xs font-semibold text-[#0f0f0f]/80">
-                    {getInitials(post.author?.username)}
-                  </span>
-                )}
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-[#0f0f0f] truncate">
-                  {post.author?.username || 'Unknown creator'}
-                </p>
-                {post.author?.handle && (
-                  <p className="text-xs text-[#606060] truncate">{post.author.handle}</p>
-                )}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 text-[13px] text-[#606060] tabular-nums">
-              {typeof post.viewsCount === 'number' && post.viewsCount > 0 && (
-                <>
-                  <span>{formatCompactCount(post.viewsCount)} views</span>
-                  <span aria-hidden="true">·</span>
-                </>
-              )}
-              {typeof post.score === 'number' && post.score > 0 && (
-                <>
-                  <span className="inline-flex items-center gap-1">
-                    <Heart className="w-4 h-4 text-[#ff235a]" />
-                    {formatCompactCount(post.score)}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                </>
-              )}
-              <span className="inline-flex items-center gap-1">
-                <MessageSquare className="w-4 h-4" />
-                {formatCompactCount(post.commentCount || 0)}
-              </span>
-              <span aria-hidden="true">·</span>
-              <time
-                dateTime={timestampSource}
-                title={formatFullExactDateTime(timestampSource)}
-              >
-                {formatRealTimestamp(timestampSource)}
-              </time>
-            </div>
-          </div>
-
-          {post.content && (
-            <p className="mt-4 text-sm leading-relaxed text-[#0f0f0f]/85 whitespace-pre-line">
-              {post.content}
-            </p>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-};
-
 export const HomeGrid: React.FC<HomeGridProps> = ({
   searchQuery,
   onClearSearch,
+  onSelectPost,
 }) => {
   const [posts, setPosts] = useState<Post[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [activePost, setActivePost] = useState<Post | null>(null);
   const [retryToken, setRetryToken] = useState(0);
 
   // Subscribe to bounded posts stream for real-time Home grid updates
@@ -515,17 +349,12 @@ export const HomeGrid: React.FC<HomeGridProps> = ({
               <VideoCard
                 key={post.id}
                 post={post}
-                onSelect={(selected) => setActivePost(selected)}
+                onSelect={onSelectPost}
               />
             ))}
           </div>
         )}
       </div>
-
-      {/* Lightweight Video Preview Modal */}
-      {activePost && (
-        <VideoPreviewModal post={activePost} onClose={() => setActivePost(null)} />
-      )}
     </section>
   );
 };
