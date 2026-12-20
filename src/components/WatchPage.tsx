@@ -488,16 +488,16 @@ export const WatchPage: React.FC<WatchPageProps> = ({
 
   if (isLoadingPost) {
     return (
-      <section className="w-full pt-14 min-h-screen lg:h-screen bg-white flex flex-col lg:flex-row">
-        <div className="flex-1 min-w-0 aspect-video lg:aspect-auto lg:h-[calc(100vh-56px)] bg-[#111111] animate-pulse" />
-        <div className="w-full lg:w-[300px] xl:w-[320px] shrink-0 lg:h-[calc(100vh-56px)] border-l border-[#0f0f0f]/10 bg-white animate-pulse" />
+      <section className="w-full min-h-screen lg:h-screen bg-white flex flex-col lg:flex-row">
+        <div className="flex-1 min-w-0 aspect-video lg:aspect-auto lg:h-screen bg-[#111111] animate-pulse" />
+        <div className="w-full lg:w-[300px] xl:w-[320px] shrink-0 lg:h-screen border-l border-[#0f0f0f]/10 bg-white animate-pulse" />
       </section>
     );
   }
 
   if (postNotFound || !post) {
     return (
-      <section className="w-full pt-14 min-h-screen bg-white flex items-center justify-center px-4">
+      <section className="w-full min-h-screen bg-white flex items-center justify-center px-4">
         <div className="max-w-sm text-center">
           <div className="w-12 h-12 rounded-[10px] bg-[#f2f2f2] flex items-center justify-center mx-auto mb-4">
             <Film className="w-6 h-6 text-[#ff235a]" />
@@ -542,9 +542,19 @@ export const WatchPage: React.FC<WatchPageProps> = ({
       : descriptionText;
 
   return (
-    <section className="w-full pt-14 min-h-screen lg:h-screen bg-white flex flex-col lg:flex-row lg:overflow-hidden">
-      {/* Left Side: Edge-to-edge Video Player (sharp corners, fills remaining space) */}
-      <div className="flex-1 min-w-0 w-full aspect-video lg:aspect-auto lg:h-[calc(100vh-56px)] bg-black rounded-none overflow-hidden flex items-center justify-center">
+    <section className="w-full min-h-screen lg:h-screen bg-white flex flex-col lg:flex-row lg:overflow-hidden">
+      {/* Left Side: Full-screen Edge-to-edge Video Player (sharp corners) */}
+      <div className="relative flex-1 min-w-0 w-full aspect-video lg:aspect-auto lg:h-screen bg-black rounded-none overflow-hidden flex items-center justify-center group">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="Back to home"
+          title="Back to home"
+          className="absolute top-3 left-3 z-20 w-9 h-9 rounded-[10px] bg-black/55 hover:bg-black/80 text-white flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        >
+          <ArrowLeft className="w-5 h-5" />
+        </button>
+
         {canPlayVideo ? (
           <video
             key={post.videoUrl}
@@ -579,7 +589,7 @@ export const WatchPage: React.FC<WatchPageProps> = ({
       </div>
 
       {/* Right Side: Thin, Compact White Sidebar with Related & Comments Tabs */}
-      <aside className="w-full lg:w-[300px] xl:w-[320px] shrink-0 lg:h-[calc(100vh-56px)] flex flex-col bg-white border-t lg:border-t-0 lg:border-l border-[#0f0f0f]/10 rounded-none">
+      <aside className="w-full lg:w-[300px] xl:w-[320px] shrink-0 lg:h-screen flex flex-col bg-white border-t lg:border-t-0 lg:border-l border-[#0f0f0f]/10 rounded-none">
         {/* Two Text-Only Tabs */}
         <div
           role="tablist"

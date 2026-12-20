@@ -149,26 +149,28 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-white text-[#0f0f0f] font-sans antialiased">
-      <Navbar
-        viewMode={viewMode}
-        setViewMode={(mode) => {
-          setViewMode(mode);
-          if (route.page !== 'home') navigateTo({ page: 'home' });
-        }}
-        searchQuery={searchQuery}
-        setSearchQuery={(q) => {
-          setSearchQuery(q);
-          if (q && route.page !== 'home') navigateTo({ page: 'home' });
-        }}
-        currentUser={currentUser}
-        selectedLanguage={selectedLanguage}
-        onOpenCreatePost={() => navigateTo({ page: 'create' })}
-        onOpenNotifications={() => {}}
-        onOpenProfile={() => {}}
-        onOpenAuth={handleSignIn}
-        onLogoClick={() => navigateTo({ page: 'home' })}
-        notifications={notifications}
-      />
+      {route.page !== 'watch' && (
+        <Navbar
+          viewMode={viewMode}
+          setViewMode={(mode) => {
+            setViewMode(mode);
+            if (route.page !== 'home') navigateTo({ page: 'home' });
+          }}
+          searchQuery={searchQuery}
+          setSearchQuery={(q) => {
+            setSearchQuery(q);
+            if (q && route.page !== 'home') navigateTo({ page: 'home' });
+          }}
+          currentUser={currentUser}
+          selectedLanguage={selectedLanguage}
+          onOpenCreatePost={() => navigateTo({ page: 'create' })}
+          onOpenNotifications={() => {}}
+          onOpenProfile={() => {}}
+          onOpenAuth={handleSignIn}
+          onLogoClick={() => navigateTo({ page: 'home' })}
+          notifications={notifications}
+        />
+      )}
       <main>
         {route.page === 'create' ? (
           <CreatePage
