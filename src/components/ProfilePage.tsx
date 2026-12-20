@@ -435,10 +435,12 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-8">
-              {videos.map((video) => (
+              {videos.map((video, index) => (
                 <ProfileVideoCard
                   key={video.id}
                   post={video}
+                  isLcpCandidate={index === 0}
+                  isAboveFold={index < 4}
                   canDelete={isOwnProfile}
                   isMenuOpen={openMenuPostId === video.id}
                   onToggleMenu={() =>
@@ -492,6 +494,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 <img
                   src={pendingDeletePost.imageUrl}
                   alt={pendingDeletePost.title}
+                  width={64}
+                  height={36}
+                  decoding="async"
                   className="w-16 h-9 rounded-[6px] object-cover shrink-0 bg-[#e5e5e5]"
                 />
               ) : (
@@ -562,6 +567,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
 interface ProfileVideoCardProps {
   post: Post;
+  isLcpCandidate?: boolean;
+  isAboveFold?: boolean;
   canDelete: boolean;
   isMenuOpen: boolean;
   onToggleMenu: () => void;
@@ -572,6 +579,8 @@ interface ProfileVideoCardProps {
 
 const ProfileVideoCard: React.FC<ProfileVideoCardProps> = ({
   post,
+  isLcpCandidate = false,
+  isAboveFold = false,
   canDelete,
   isMenuOpen,
   onToggleMenu,
@@ -599,7 +608,11 @@ const ProfileVideoCard: React.FC<ProfileVideoCardProps> = ({
             <img
               src={thumbnailSrc}
               alt={post.title}
-              loading="lazy"
+              width={640}
+              height={360}
+              loading={isAboveFold ? 'eager' : 'lazy'}
+              decoding={isLcpCandidate ? 'sync' : 'async'}
+              fetchPriority={isLcpCandidate ? 'high' : 'auto'}
               referrerPolicy="no-referrer"
               onError={() => setThumbFailed(true)}
               className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.025]"
