@@ -3,6 +3,8 @@ import { Navbar } from './components/Navbar';
 import { HomeGrid } from './components/HomeGrid';
 import { CreatePage } from './components/CreatePage';
 import { WatchPage, WatchRightTab } from './components/WatchPage';
+import { ProfileSetupModal } from './components/ProfileSetupModal';
+import { ProfilePage } from './components/ProfilePage';
 import {
   Post,
   User,
@@ -13,6 +15,7 @@ import {
 } from './types';
 import {
   dbLoginWithGoogle,
+  dbLogout,
   isUnauthenticatedProfile,
   subscribeToAuthState,
 } from './lib/firebase';
@@ -20,10 +23,16 @@ import {
 type AppRoute =
   | { page: 'home' }
   | { page: 'create' }
-  | { page: 'watch'; postId: string };
+  | { page: 'watch'; postId: string }
+  | { page: 'profile'; userId?: string };
 
 function getRouteFromPath(pathname: string): AppRoute {
   if (pathname === '/create') return { page: 'create' };
+  if (pathname === '/profile') return { page: 'profile' };
+  const profileMatch = pathname.match(/^\/profile\/([^/]+)$/);
+  if (profileMatch) {
+    return { page: 'profile', userId: decodeURIComponent(profileMatch[1]) };
+  }
   const watchMatch = pathname.match(/^\/watch\/([^/]+)$/);
   if (watchMatch) {
     return { page: 'watch', postId: decodeURIComponent(watchMatch[1]) };
@@ -37,12 +46,15 @@ export default function App() {
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        if (parsed && parsed.id && !isUnauthenticatedProfile(parsed)) {
-          return {
-            ...parsed,
-            isFirstTimeUser: false,
-            isProfileCompleted: true,
-          };
+        if (
+          parsed &&
+          parsed.id &&
+          parsed.isProfileCompleted &&
+          parsed.username &&
+          parsed.handle &&
+          !isUnauthenticatedProfile(parsed)
+        ) {
+          return parsed;
         }
       } catch {
         return null;
@@ -52,6 +64,7 @@ export default function App() {
   });
 
   const [isSigningIn, setIsSigningIn] = useState(false);
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [route, setRoute] = useState<AppRoute>(() =>
     getRouteFromPath(window.location.pathname)
   );
@@ -95,6 +108,10 @@ export default function App() {
     let targetPath = '/';
     if (nextRoute.page === 'create') {
       targetPath = '/create';
+    } else if (nextRoute.page === 'profile') {
+      targetPath = nextRoute.userId
+        ? `/profile/${encodeURIComponent(nextRoute.userId)}`
+        : '/profile';
     } else if (nextRoute.page === 'watch') {
       targetPath = `/watch/${encodeURIComponent(nextRoute.postId)}`;
     }
@@ -118,18 +135,23 @@ export default function App() {
     const unsub = subscribeToAuthState((user) => {
       if (user && !isUnauthenticatedProfile(user)) {
         setCurrentUser(user);
+      } else {
+        setCurrentUser(null);
+        setIsEditingProfile(false);
       }
     });
     return unsub;
   }, []);
 
   useEffect(() => {
-    if (route.page === 'create') {
+    if (currentUser && currentUser.isProfileCompleted === false) {
+      document.title = 'Create your profile — Buvaki';
+    } else if (route.page === 'create') {
       document.title = 'Upload video — Buvaki';
     } else if (route.page === 'home') {
       document.title = 'Buvaki';
     }
-  }, [route.page]);
+  }, [route.page, currentUser]);
 
   const handleSignIn = useCallback(async () => {
     if (isSigningIn) return;
@@ -137,7 +159,11 @@ export default function App() {
     try {
       const user = await dbLoginWithGoogle(selectedLanguage.name);
       if (user) {
-        localStorage.setItem('buvaki_user', JSON.stringify(user));
+        if (user.isProfileCompleted) {
+          localStorage.setItem('buvaki_user', JSON.stringify(user));
+        } else {
+          localStorage.removeItem('buvaki_user');
+        }
         setCurrentUser(user);
       }
     } catch (err) {
@@ -147,9 +173,30 @@ export default function App() {
     }
   }, [isSigningIn, selectedLanguage.name]);
 
+  const handleSignOut = useCallback(async () => {
+    await dbLogout();
+    localStorage.removeItem('buvaki_user');
+    setCurrentUser(null);
+    setIsEditingProfile(false);
+    if (route.page === 'profile' && !route.userId) {
+      navigateTo({ page: 'home' });
+    }
+  }, [route, navigateTo]);
+
+  if (currentUser && currentUser.isProfileCompleted === false) {
+    return (
+      <ProfileSetupModal
+        mode="setup"
+        initialUser={currentUser}
+        onComplete={(completedUser) => setCurrentUser(completedUser)}
+        onSignOut={handleSignOut}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-white text-[#0f0f0f] font-sans antialiased">
-      {route.page !== 'watch' && (
+      {route.page !== 'watch' && route.page !== 'profile' && (
         <Navbar
           viewMode={viewMode}
           setViewMode={(mode) => {
@@ -165,8 +212,9 @@ export default function App() {
           selectedLanguage={selectedLanguage}
           onOpenCreatePost={() => navigateTo({ page: 'create' })}
           onOpenNotifications={() => {}}
-          onOpenProfile={() => {}}
+          onOpenProfile={() => navigateTo({ page: 'profile' })}
           onOpenAuth={handleSignIn}
+          onSignOut={handleSignOut}
           onLogoClick={() => navigateTo({ page: 'home' })}
           notifications={notifications}
         />
@@ -180,6 +228,17 @@ export default function App() {
             onSignIn={handleSignIn}
             isSigningIn={isSigningIn}
           />
+        ) : route.page === 'profile' ? (
+          <ProfilePage
+            profileUserId={route.userId}
+            currentUser={currentUser}
+            onBack={() => navigateTo({ page: 'home' })}
+            onEditProfile={() => setIsEditingProfile(true)}
+            onUploadVideo={() => navigateTo({ page: 'create' })}
+            onSelectPost={(post) =>
+              navigateTo({ page: 'watch', postId: post.id }, post)
+            }
+          />
         ) : route.page === 'watch' ? (
           <WatchPage
             postId={route.postId}
@@ -190,6 +249,9 @@ export default function App() {
             onBack={() => navigateTo({ page: 'home' })}
             onSelectPost={(post) =>
               navigateTo({ page: 'watch', postId: post.id }, post)
+            }
+            onOpenProfile={(userId) =>
+              navigateTo({ page: 'profile', userId })
             }
             onSignIn={handleSignIn}
             isSigningIn={isSigningIn}
@@ -204,6 +266,19 @@ export default function App() {
           />
         )}
       </main>
+
+      {isEditingProfile && currentUser && (
+        <ProfileSetupModal
+          mode="edit"
+          initialUser={currentUser}
+          onComplete={(updatedUser) => {
+            setCurrentUser(updatedUser);
+            setIsEditingProfile(false);
+          }}
+          onCancel={() => setIsEditingProfile(false)}
+          onSignOut={handleSignOut}
+        />
+      )}
     </div>
   );
 }

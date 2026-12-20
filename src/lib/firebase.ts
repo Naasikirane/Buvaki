@@ -16,6 +16,7 @@ import {
   query, 
   where, 
   orderBy, 
+  limit,
   serverTimestamp, 
   increment,
   writeBatch
@@ -845,9 +846,31 @@ export const dbGetUserProfile = async (userId: string): Promise<User | null> => 
   const userRef = doc(db, 'users', userId);
   const snap = await getDoc(userRef);
   if (snap.exists()) {
-    return snap.data() as User;
+    return { id: snap.id, ...snap.data() } as User;
   }
   return null;
+};
+
+export const dbIsHandleTaken = async (
+  rawHandle: string,
+  excludeUserId?: string
+): Promise<boolean> => {
+  const clean = rawHandle.trim().toLowerCase().replace(/^@/, '');
+  if (!clean) return false;
+  const normalized = `@${clean}`;
+  try {
+    const q = query(
+      collection(db, 'users'),
+      where('handle', '==', normalized),
+      limit(1)
+    );
+    const snap = await getDocs(q);
+    if (snap.empty) return false;
+    return snap.docs.some((d) => d.id !== excludeUserId);
+  } catch (err) {
+    console.warn('Handle availability check skipped:', err);
+    return false;
+  }
 };
 
 // Password Reset via Firebase Auth
@@ -980,35 +1003,14 @@ export const dbLoginWithEmail = async (email: string, pass: string): Promise<Use
   }
 };
 
-// Listen to Firebase Auth state changes and keep user profile synced
+// Listen to Firebase Auth state changes without copying Google account info into the user profile
 export const subscribeToAuthState = (onUserChanged: (user: User | null) => void) => {
   return onAuthStateChanged(auth, async (fbUser) => {
     if (fbUser && !fbUser.isAnonymous) {
       try {
-        let profile = await dbGetUserProfile(fbUser.uid);
+        const profile = await dbGetUserProfile(fbUser.uid);
 
-        // Check if an existing profile was created under an email fallback alias
-        if (!profile && fbUser.email) {
-          const cleanEmail = fbUser.email.toLowerCase().replace(/[^a-z0-9_]/g, '');
-          const fallbackIds = [`user_${cleanEmail}`, `user_email_${cleanEmail}`];
-          for (const fallbackId of fallbackIds) {
-            const oldProfile = await dbGetUserProfile(fallbackId);
-            if (oldProfile) {
-              profile = {
-                ...oldProfile,
-                id: fbUser.uid,
-                email: fbUser.email,
-                isFirstTimeUser: false,
-                isProfileCompleted: true,
-              };
-              await dbSaveUserProfile(profile, oldProfile);
-              await deleteDoc(doc(db, 'users', fallbackId)).catch(() => {});
-              break;
-            }
-          }
-        }
-
-        if (profile) {
+        if (profile && profile.isProfileCompleted && profile.username && profile.handle) {
           const sanitizedProfile: User = {
             ...profile,
             id: fbUser.uid,
@@ -1018,34 +1020,35 @@ export const subscribeToAuthState = (onUserChanged: (user: User | null) => void)
           };
           localStorage.setItem('buvaki_user', JSON.stringify(sanitizedProfile));
           onUserChanged(sanitizedProfile);
-
-          // Background synchronization of all authored content
-          dbSyncUserProfileAcrossDatabase(sanitizedProfile).catch(() => {});
           return;
         }
 
-        const name = fbUser.displayName || fbUser.email?.split('@')[0] || 'User';
-        const cleanHandle = `@${name.toLowerCase().replace(/[^a-z0-9_]/g, '') || 'user'}`;
-        const newProfile: User = {
+        // User is authenticated with Google but hasn't created their Buvaki profile yet.
+        // Do NOT populate username, handle, or avatar from their Google account.
+        const pendingProfile: User = {
           id: fbUser.uid,
-          email: fbUser.email || undefined,
-          username: name,
-          handle: cleanHandle,
-          avatar: fbUser.photoURL || `https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80`,
-          bio: 'Buvaki member',
-          karma: 250,
-          badges: ['Verified User'],
-          joinedDate: 'Today',
+          email: fbUser.email || profile?.email || undefined,
+          username: profile?.isProfileCompleted === false ? (profile.username || '') : '',
+          handle: profile?.isProfileCompleted === false ? (profile.handle || '') : '',
+          avatar: profile?.isProfileCompleted === false ? (profile.avatar || '') : '',
+          coverPhoto: profile?.coverPhoto || '',
+          bio: profile?.bio || '',
+          karma: profile?.karma ?? 0,
+          badges: profile?.badges || [],
+          joinedDate: profile?.joinedDate || new Date().toISOString(),
           status: 'online',
-          isFirstTimeUser: false,
-          isProfileCompleted: true,
+          authProvider: 'google',
+          isFirstTimeUser: true,
+          isProfileCompleted: false,
         };
-        await dbSaveUserProfile(newProfile);
-        localStorage.setItem('buvaki_user', JSON.stringify(newProfile));
-        onUserChanged(newProfile);
+        localStorage.removeItem('buvaki_user');
+        onUserChanged(pendingProfile);
       } catch (err) {
         console.warn('Failed retrieving profile on auth state change:', err);
       }
+    } else {
+      localStorage.removeItem('buvaki_user');
+      onUserChanged(null);
     }
   });
 };
@@ -1053,7 +1056,7 @@ export const subscribeToAuthState = (onUserChanged: (user: User | null) => void)
 // In-flight guard to prevent duplicate popup attempts
 let isGoogleAuthInProgress = false;
 
-// Google OAuth Sign In
+// Google OAuth Sign In — verifies identity only; profile is created explicitly by the user
 export const dbLoginWithGoogle = async (langName: string): Promise<User | null> => {
   if (isGoogleAuthInProgress) {
     return null;
@@ -1064,47 +1067,39 @@ export const dbLoginWithGoogle = async (langName: string): Promise<User | null> 
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
     const res = await signInWithPopup(auth, provider);
-    
+
     if (!res || !res.user) {
       return null;
     }
 
-    const additionalInfo = getAdditionalUserInfo(res);
-    const isNewFirebaseUser = additionalInfo?.isNewUser ?? false;
-
     const existing = await dbGetUserProfile(res.user.uid);
-    if (existing) {
-      // Returning user logging in: NEVER trigger first-time profile creation workflow
-      const existingUser: User = { 
-        ...existing, 
-        isFirstTimeUser: false, 
-        isProfileCompleted: true 
+    if (existing && existing.isProfileCompleted && existing.username && existing.handle) {
+      return {
+        ...existing,
+        id: res.user.uid,
+        email: res.user.email || existing.email,
+        isFirstTimeUser: false,
+        isProfileCompleted: true,
       };
-      if (!existing.isProfileCompleted) {
-        dbSaveUserProfile(existingUser).catch(() => {});
-      }
-      return existingUser;
     }
 
-    // Completely new account created for the first time
-    const name = res.user.displayName || 'Google User';
-    const cleanHandle = name.toLowerCase().replace(/[^a-z0-9_]/g, '') || 'member';
-    const newUser: User = {
+    // New user (or incomplete profile): prompt user to create their own profile.
+    return {
       id: res.user.uid,
-      username: name,
-      handle: `@${cleanHandle}`,
-      avatar: res.user.photoURL || `https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80`,
-      bio: '',
-      karma: 250,
-      badges: ['Google Verified', 'Buvaki Pioneer'],
-      joinedDate: 'Today',
+      email: res.user.email || existing?.email || undefined,
+      username: existing?.isProfileCompleted === false ? (existing.username || '') : '',
+      handle: existing?.isProfileCompleted === false ? (existing.handle || '') : '',
+      avatar: existing?.isProfileCompleted === false ? (existing.avatar || '') : '',
+      coverPhoto: existing?.coverPhoto || '',
+      bio: existing?.bio || '',
+      karma: existing?.karma ?? 0,
+      badges: existing?.badges || [],
+      joinedDate: existing?.joinedDate || new Date().toISOString(),
       status: 'online',
       isProfileCompleted: false,
-      isFirstTimeUser: isNewFirebaseUser,
-      authProvider: 'google'
+      isFirstTimeUser: true,
+      authProvider: 'google',
     };
-    await dbSaveUserProfile(newUser);
-    return newUser;
   } catch (err: any) {
     const errCode = err?.code || '';
     const errMsg = err?.message || String(err);

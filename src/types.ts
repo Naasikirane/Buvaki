@@ -53,6 +53,7 @@ export interface User {
   username: string;
   handle: string;
   avatar: string;
+  coverPhoto?: string;
   bio: string;
   karma: number;
   badges: string[];

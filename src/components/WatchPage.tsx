@@ -56,6 +56,7 @@ interface WatchPageProps {
   onChangeTab: (tab: WatchRightTab) => void;
   onBack: () => void;
   onSelectPost: (post: Post) => void;
+  onOpenProfile?: (userId: string) => void;
   onSignIn: () => Promise<void>;
   isSigningIn?: boolean;
 }
@@ -113,6 +114,7 @@ export const WatchPage: React.FC<WatchPageProps> = ({
   onChangeTab,
   onBack,
   onSelectPost,
+  onOpenProfile,
   onSignIn,
   isSigningIn = false,
 }) => {
@@ -606,7 +608,12 @@ export const WatchPage: React.FC<WatchPageProps> = ({
             {/* Publisher Profile Info + Follow Button */}
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => publisherId && onOpenProfile?.(publisherId)}
+                  disabled={!publisherId || !onOpenProfile}
+                  className="flex items-center gap-2.5 min-w-0 text-left focus:outline-none group disabled:cursor-default"
+                >
                   <div className="w-10 h-10 rounded-full overflow-hidden shrink-0 bg-[#e5e5e5] ring-1 ring-black/10 flex items-center justify-center">
                     {publisherAvatar && !publisherAvatarFailed ? (
                       <img
@@ -623,7 +630,7 @@ export const WatchPage: React.FC<WatchPageProps> = ({
                     )}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-[#0f0f0f] truncate">
+                    <p className="text-sm font-semibold text-[#0f0f0f] truncate group-hover:underline">
                       {publisherName}
                     </p>
                     <p className="text-xs text-[#606060] truncate tabular-nums">
@@ -637,7 +644,7 @@ export const WatchPage: React.FC<WatchPageProps> = ({
                       )}
                     </p>
                   </div>
-                </div>
+                </button>
 
                 <button
                   type="button"
