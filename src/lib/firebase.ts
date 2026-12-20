@@ -44,7 +44,8 @@ import {
   getStorage,
   ref as storageRef,
   uploadBytesResumable,
-  getDownloadURL
+  getDownloadURL,
+  deleteObject
 } from 'firebase/storage';
 
 import firebaseConfig from '../../firebase-applet-config.json';
@@ -488,6 +489,77 @@ export const dbDeletePost = async (postId: string) => {
     console.error(`Error deleting post ${postId}:`, err);
     throw err;
   }
+};
+
+export const dbCompleteWipeVideo = async (post: Post, currentUserId: string): Promise<void> => {
+  const ownerId = post.authorId || post.author?.id || '';
+  if (!currentUserId || ownerId !== currentUserId) {
+    throw new Error('You can only delete videos you uploaded.');
+  }
+
+  // 1. Delete related comments (bounded)
+  try {
+    const commentsSnap = await getDocs(
+      query(collection(db, 'comments'), where('postId', '==', post.id), limit(500))
+    );
+    if (!commentsSnap.empty) {
+      const batch = writeBatch(db);
+      commentsSnap.docs.forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `comments?postId=${post.id}`);
+  }
+
+  // 2. Delete related votes (bounded)
+  try {
+    const votesSnap = await getDocs(
+      query(collection(db, 'votes'), where('targetId', '==', post.id), limit(500))
+    );
+    if (!votesSnap.empty) {
+      const batch = writeBatch(db);
+      votesSnap.docs.forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `votes?targetId=${post.id}`);
+  }
+
+  // 3. Delete media asset record if linked
+  if (post.mediaId) {
+    try {
+      await deleteDoc(doc(db, 'mediaAssets', post.mediaId));
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `mediaAssets/${post.mediaId}`);
+    }
+  }
+
+  // 4. Delete stored media files (Firebase Storage or server media vault)
+  const urlsToDelete = [post.videoUrl, post.imageUrl].filter(
+    (u): u is string => Boolean(u && u.includes('firebasestorage.googleapis.com'))
+  );
+  for (const url of urlsToDelete) {
+    try {
+      await deleteObject(storageRef(storage, url));
+    } catch {
+      // Ignore if file was already removed or rules deny deletion
+    }
+  }
+
+  if (post.mediaId) {
+    try {
+      await fetch(`/api/media/${encodeURIComponent(post.mediaId)}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: currentUserId }),
+      });
+    } catch {
+      // Non-fatal if media asset wasn't stored in server vault
+    }
+  }
+
+  // 5. Delete the post document itself
+  await deleteDoc(doc(db, 'posts', post.id));
 };
 
 export const dbCreateSubBuvaki = async (subData: Omit<SubBuvaki, 'id' | 'memberCount' | 'isJoined'>) => {

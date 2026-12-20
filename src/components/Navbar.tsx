@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ViewMode, User, NotificationItem, SupportedLanguage } from '../types';
 import { getTranslation } from '../lib/translations';
+import { useCountryCode } from '../lib/useCountryCode';
 import { 
   Search, 
   Plus, 
@@ -71,6 +72,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   theme = 'light'
 }) => {
   const t = getTranslation(selectedLanguage.code);
+  const countryCode = useCountryCode();
   const unreadCount = notifications.filter((n) => !n.read).length;
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
@@ -173,16 +175,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </svg>
               </div>
 
-              {/* Brand Title & KE superscript badge */}
+              {/* Brand Title & dynamic country superscript badge */}
               <div className="relative inline-flex items-end">
                 <span className={`font-['Ubuntu',sans-serif] text-[19px] font-bold tracking-tight lowercase leading-none ${
                   theme === 'dark' ? 'text-white' : 'text-[#0f0f0f]'
                 }`}>
                   buvaki
                 </span>
-                <sup className="text-[8.5px] font-normal text-[#606060] dark:text-[#aaaaaa] ml-0.5 self-start -mt-1.5 select-none leading-none tracking-normal">
-                  KE
-                </sup>
+                {countryCode && (
+                  <sup className="text-[8.5px] font-normal text-[#606060] dark:text-[#aaaaaa] ml-0.5 self-start -mt-1.5 select-none leading-none tracking-normal">
+                    {countryCode}
+                  </sup>
+                )}
               </div>
             </button>
           </div>

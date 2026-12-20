@@ -8,10 +8,22 @@ import {
   query,
   where,
 } from 'firebase/firestore';
-import { ChevronLeft, Film, Heart, Pencil, Play, Plus } from 'lucide-react';
+import {
+  ChevronLeft,
+  Film,
+  Heart,
+  Loader2,
+  MoreVertical,
+  Pencil,
+  Play,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { Post, User } from '../types';
 import {
   db,
+  dbCompleteWipeVideo,
   handleFirestoreError,
   isMockOrTestPostId,
   OperationType,
@@ -56,6 +68,24 @@ function isVideoPost(post: Post): boolean {
   return Boolean(post.videoUrl && post.videoUrl.trim().length > 0);
 }
 
+const AUTH_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function generateAuthCode(length = 8): string {
+  const bytes = new Uint8Array(length);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  let code = '';
+  for (let i = 0; i < length; i++) {
+    code += AUTH_CODE_CHARS[bytes[i] % AUTH_CODE_CHARS.length];
+  }
+  return code;
+}
+
 export const ProfilePage: React.FC<ProfilePageProps> = ({
   profileUserId,
   currentUser,
@@ -80,7 +110,69 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [coverFailed, setCoverFailed] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
 
+  const [openMenuPostId, setOpenMenuPostId] = useState<string | null>(null);
+  const [pendingDeletePost, setPendingDeletePost] = useState<Post | null>(null);
+  const [deleteAuthCode, setDeleteAuthCode] = useState('');
+  const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
   const profile = isOwnProfile ? currentUser : fetchedProfile;
+
+  const openDeleteModal = (post: Post) => {
+    setOpenMenuPostId(null);
+    setPendingDeletePost(post);
+    setDeleteAuthCode(generateAuthCode(8));
+    setDeleteConfirmInput('');
+    setDeleteError(null);
+  };
+
+  const closeDeleteModal = () => {
+    if (isDeleting) return;
+    setPendingDeletePost(null);
+    setDeleteConfirmInput('');
+    setDeleteError(null);
+  };
+
+  const handleConfirmDelete = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingDeletePost || !currentUser || isDeleting) return;
+    if (deleteConfirmInput.trim() !== deleteAuthCode) {
+      setDeleteError('Code does not match. Please enter the exact 8 characters shown above.');
+      return;
+    }
+
+    setIsDeleting(true);
+    setDeleteError(null);
+    try {
+      await dbCompleteWipeVideo(pendingDeletePost, currentUser.id);
+      setVideos((prev) => prev.filter((v) => v.id !== pendingDeletePost.id));
+      setPendingDeletePost(null);
+      setDeleteConfirmInput('');
+    } catch (err: any) {
+      setDeleteError(err?.message || 'Could not delete video. Please try again.');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!openMenuPostId) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenuPostId(null);
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [openMenuPostId]);
+
+  useEffect(() => {
+    if (!pendingDeletePost) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isDeleting) closeDeleteModal();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [pendingDeletePost, isDeleting]);
 
   useEffect(() => {
     setCoverFailed(false);
@@ -347,6 +439,13 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 <ProfileVideoCard
                   key={video.id}
                   post={video}
+                  canDelete={isOwnProfile}
+                  isMenuOpen={openMenuPostId === video.id}
+                  onToggleMenu={() =>
+                    setOpenMenuPostId((curr) => (curr === video.id ? null : video.id))
+                  }
+                  onCloseMenu={() => setOpenMenuPostId(null)}
+                  onRequestDelete={() => openDeleteModal(video)}
                   onSelect={onSelectPost}
                 />
               ))}
@@ -354,16 +453,132 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           )}
         </div>
       </div>
+
+      {/* Permanent Delete Confirmation Modal */}
+      {pendingDeletePost && (
+        <div
+          className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center px-4 py-6"
+          onClick={closeDeleteModal}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Delete video permanently"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[420px] bg-white rounded-2xl border border-[#0f0f0f]/10 shadow-xl p-6"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-[#0f0f0f]">
+                  Delete video permanently
+                </h2>
+                <p className="mt-1 text-xs text-[#606060] leading-relaxed">
+                  This will completely wipe the video, its media file, likes, and comments. This cannot be undone.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeDeleteModal}
+                disabled={isDeleting}
+                aria-label="Close"
+                className="w-7 h-7 rounded-lg hover:bg-[#f2f2f2] flex items-center justify-center text-[#606060] shrink-0 disabled:opacity-40"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 p-2.5 rounded-[10px] bg-[#f8f8f8] border border-[#0f0f0f]/8 flex items-center gap-3">
+              {pendingDeletePost.imageUrl ? (
+                <img
+                  src={pendingDeletePost.imageUrl}
+                  alt={pendingDeletePost.title}
+                  className="w-16 h-9 rounded-[6px] object-cover shrink-0 bg-[#e5e5e5]"
+                />
+              ) : (
+                <div className="w-16 h-9 rounded-[6px] bg-[#1c1f26] flex items-center justify-center shrink-0">
+                  <Film className="w-4 h-4 text-white/40" />
+                </div>
+              )}
+              <p className="text-xs font-medium text-[#0f0f0f] line-clamp-2 min-w-0">
+                {pendingDeletePost.title}
+              </p>
+            </div>
+
+            <form onSubmit={handleConfirmDelete} className="mt-5 space-y-3">
+              <div className="text-center rounded-[10px] bg-[#f2f2f2] py-3 px-4 border border-[#0f0f0f]/10">
+                <p className="text-[11px] text-[#606060] mb-1">
+                  Type these 8 characters to authorize deletion
+                </p>
+                <span className="font-mono text-lg font-bold tracking-[0.25em] text-[#0f0f0f] select-all">
+                  {deleteAuthCode}
+                </span>
+              </div>
+
+              <input
+                type="text"
+                value={deleteConfirmInput}
+                onChange={(e) => {
+                  setDeleteConfirmInput(e.target.value.slice(0, 8));
+                  if (deleteError) setDeleteError(null);
+                }}
+                placeholder="Enter 8-character code"
+                autoFocus
+                autoComplete="off"
+                spellCheck={false}
+                className="w-full px-3.5 py-2.5 rounded-[10px] border border-[#0f0f0f]/20 text-sm font-mono tracking-[0.18em] text-center text-[#0f0f0f] placeholder:tracking-normal placeholder:font-sans focus:outline-none focus:border-[#0f0f0f]"
+              />
+
+              {deleteError && (
+                <p className="text-xs text-[#cc0000]">{deleteError}</p>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={closeDeleteModal}
+                  disabled={isDeleting}
+                  className="h-9 px-4 rounded-[10px] border border-[#0f0f0f]/15 bg-white hover:bg-[#f2f2f2] text-[#0f0f0f] text-sm font-medium transition-colors disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={
+                    isDeleting || deleteConfirmInput.trim() !== deleteAuthCode
+                  }
+                  className="h-9 px-4 rounded-[10px] bg-[#cc0000] hover:bg-[#a80000] disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+                >
+                  {isDeleting && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>{isDeleting ? 'Deleting...' : 'Delete permanently'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </section>
   );
 };
 
 interface ProfileVideoCardProps {
   post: Post;
+  canDelete: boolean;
+  isMenuOpen: boolean;
+  onToggleMenu: () => void;
+  onCloseMenu: () => void;
+  onRequestDelete: () => void;
   onSelect: (post: Post) => void;
 }
 
-const ProfileVideoCard: React.FC<ProfileVideoCardProps> = ({ post, onSelect }) => {
+const ProfileVideoCard: React.FC<ProfileVideoCardProps> = ({
+  post,
+  canDelete,
+  isMenuOpen,
+  onToggleMenu,
+  onCloseMenu,
+  onRequestDelete,
+  onSelect,
+}) => {
   const [thumbFailed, setThumbFailed] = useState(false);
   const thumbnailSrc =
     post.imageUrl || (post as unknown as { thumbnailUrl?: string }).thumbnailUrl || '';
@@ -372,7 +587,7 @@ const ProfileVideoCard: React.FC<ProfileVideoCardProps> = ({ post, onSelect }) =
   const timestampSource = post.createdAt || post.timestamp;
 
   return (
-    <article className="group flex flex-col min-w-0">
+    <article className="group flex flex-col min-w-0 relative">
       <button
         type="button"
         onClick={() => onSelect(post)}
@@ -407,8 +622,14 @@ const ProfileVideoCard: React.FC<ProfileVideoCardProps> = ({ post, onSelect }) =
             </span>
           )}
         </div>
+      </button>
 
-        <div className="mt-2.5 min-w-0">
+      <div className="mt-2.5 flex items-start justify-between gap-2 min-w-0">
+        <button
+          type="button"
+          onClick={() => onSelect(post)}
+          className="flex-1 min-w-0 text-left focus:outline-none"
+        >
           <h3 className="text-[14px] leading-[1.35] font-semibold text-[#0f0f0f] line-clamp-2 tracking-[-0.01em] group-hover:text-black">
             {post.title}
           </h3>
@@ -435,8 +656,49 @@ const ProfileVideoCard: React.FC<ProfileVideoCardProps> = ({ post, onSelect }) =
               {formatRealTimestamp(timestampSource)}
             </time>
           </div>
-        </div>
-      </button>
+        </button>
+
+        {canDelete && (
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleMenu();
+              }}
+              aria-label="Video options"
+              aria-expanded={isMenuOpen}
+              className="w-7 h-7 -mr-1 rounded-full flex items-center justify-center text-[#606060] hover:text-[#0f0f0f] hover:bg-[#f2f2f2] transition-colors focus:outline-none"
+            >
+              <MoreVertical className="w-4 h-4" />
+            </button>
+
+            {isMenuOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-30"
+                  onClick={onCloseMenu}
+                  aria-hidden="true"
+                />
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-1 w-40 rounded-xl bg-white border border-[#0f0f0f]/10 shadow-lg py-1 z-40"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={onRequestDelete}
+                    className="w-full px-3 py-2 text-left text-xs font-medium text-[#cc0000] hover:bg-red-50 flex items-center gap-2 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete video</span>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </div>
     </article>
   );
 };

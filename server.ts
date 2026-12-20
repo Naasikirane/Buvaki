@@ -81,6 +81,29 @@ async function startServer() {
     });
   });
 
+  app.get("/api/location/country", (req, res) => {
+    setEdgeCacheHeaders(res, { noStore: true });
+    const headerCandidates = [
+      req.cf?.country,
+      req.headers["cf-ipcountry"],
+      req.headers["x-appengine-country"],
+      req.headers["cloudfront-viewer-country"],
+      req.headers["x-vercel-ip-country"],
+    ];
+    let country: string | null = null;
+    for (const candidate of headerCandidates) {
+      const value = Array.isArray(candidate) ? candidate[0] : candidate;
+      if (typeof value === "string") {
+        const upper = value.trim().toUpperCase();
+        if (/^[A-Z]{2}$/.test(upper) && upper !== "XX" && upper !== "T1" && upper !== "ZZ") {
+          country = upper;
+          break;
+        }
+      }
+    }
+    res.json({ country });
+  });
+
   app.post("/api/security/verify-turnstile", turnstileLimiter, async (req, res) => {
     const token = req.body?.token;
     const result = await verifyTurnstileToken(token, req.cf?.ip);

@@ -32,6 +32,7 @@ import { isYouTubeUrl, getYouTubeEmbedUrl } from '../lib/mediaUtils';
 import { formatRealTimestamp } from '../lib/timeUtils';
 import { deduplicatePosts } from '../lib/postUtils';
 import { BuvakiVideoPlayer } from './BuvakiVideoPlayer';
+import { useCountryCode } from '../lib/useCountryCode';
 
 export interface LongVideoItem {
   id: string;
@@ -100,6 +101,7 @@ export const LongsFeed: React.FC<LongsFeedProps> = ({
   onOpenCreatePost,
   onRequireAuth
 }) => {
+  const countryCode = useCountryCode();
   const [activeCategory, setActiveCategory] = useState<string>('All');
   const [activePlayingVideo, setActivePlayingVideo] = useState<LongVideoItem | null>(null);
   const [likedMap, setLikedMap] = useState<Record<string, boolean>>({});
@@ -444,14 +446,16 @@ export const LongsFeed: React.FC<LongsFeedProps> = ({
                   </svg>
                 </div>
 
-                {/* Brand Typography & KE superscript badge */}
+                {/* Brand Typography & dynamic country superscript badge */}
                 <div className="relative inline-flex items-end">
                   <span className="text-[19px] font-bold tracking-tighter lowercase leading-none text-[#0f0f0f]">
                     buvaki
                   </span>
-                  <sup className="text-[8.5px] font-normal text-[#606060] ml-0.5 self-start -mt-1.5 select-none leading-none tracking-normal">
-                    KE
-                  </sup>
+                  {countryCode && (
+                    <sup className="text-[8.5px] font-normal text-[#606060] ml-0.5 self-start -mt-1.5 select-none leading-none tracking-normal">
+                      {countryCode}
+                    </sup>
+                  )}
                 </div>
               </button>
             </div>
