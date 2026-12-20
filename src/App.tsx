@@ -175,10 +175,6 @@ export default function App() {
             initialPost={selectedPost}
             currentUser={currentUser}
             onBack={() => navigateTo({ page: 'home' })}
-            onTagClick={(tag) => {
-              setSearchQuery(tag);
-              navigateTo({ page: 'home' });
-            }}
             onSignIn={handleSignIn}
             isSigningIn={isSigningIn}
           />
