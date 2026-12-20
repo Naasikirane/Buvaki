@@ -21,12 +21,12 @@ function createInitialAvatarDataUrl(name: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
-async function resizeImageToBlob(
+async function resizeImageToWebpBlob(
   file: File,
   maxWidth: number,
   maxHeight: number,
-  quality = 0.88
-): Promise<Blob> {
+  quality = 0.84
+): Promise<{ blob: Blob; ext: string }> {
   return new Promise((resolve, reject) => {
     const objectUrl = URL.createObjectURL(file);
     const img = new Image();
@@ -47,11 +47,21 @@ async function resizeImageToBlob(
       }
       ctx.drawImage(img, 0, 0, width, height);
       canvas.toBlob(
-        (blob) => {
-          if (blob) resolve(blob);
-          else reject(new Error('Could not encode image.'));
+        (webpBlob) => {
+          if (webpBlob && webpBlob.type === 'image/webp') {
+            resolve({ blob: webpBlob, ext: 'webp' });
+            return;
+          }
+          canvas.toBlob(
+            (jpgBlob) => {
+              if (jpgBlob) resolve({ blob: jpgBlob, ext: 'jpg' });
+              else reject(new Error('Could not encode image.'));
+            },
+            'image/jpeg',
+            quality
+          );
         },
-        'image/jpeg',
+        'image/webp',
         quality
       );
     };
@@ -182,13 +192,13 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
 
       let finalAvatarUrl = avatarUrl;
       if (avatarFile) {
-        const blob = await resizeImageToBlob(avatarFile, 512, 512);
+        const { blob, ext } = await resizeImageToWebpBlob(avatarFile, 512, 512);
         const result = await uploadMediaFile(
           blob,
           initialUser.id,
           normalizedHandle,
           'image',
-          `avatar_${initialUser.id}.jpg`
+          `avatar_${initialUser.id}.${ext}`
         );
         if (!result.success || !result.url) {
           throw new Error(result.error || 'Could not upload profile photo.');
@@ -200,13 +210,13 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
 
       let finalCoverUrl = coverUrl;
       if (coverFile) {
-        const blob = await resizeImageToBlob(coverFile, 1440, 560);
+        const { blob, ext } = await resizeImageToWebpBlob(coverFile, 1440, 560);
         const result = await uploadMediaFile(
           blob,
           initialUser.id,
           normalizedHandle,
           'image',
-          `cover_${initialUser.id}.jpg`
+          `cover_${initialUser.id}.${ext}`
         );
         if (!result.success || !result.url) {
           throw new Error(result.error || 'Could not upload cover photo.');

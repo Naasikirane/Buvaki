@@ -106,23 +106,26 @@ export function setupMediaRoutes(app: express.Express) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     setEdgeCacheHeaders(res, {
-      browserMaxAge: 86400,
-      edgeMaxAge: 604800,
-      staleWhileRevalidate: 86400,
+      browserMaxAge: 31536000,
+      edgeMaxAge: 31536000,
+      immutable: true,
     });
   };
 
   // Serve uploads statically from both possible locations
   app.use('/uploads', express.static(uploadsDir, {
-    maxAge: '1d',
+    maxAge: '1y',
+    immutable: true,
     setHeaders: (res) => setMediaCacheHeaders(res)
   }));
   app.use('/uploads', express.static(publicUploadsDir, {
-    maxAge: '1d',
+    maxAge: '1y',
+    immutable: true,
     setHeaders: (res) => setMediaCacheHeaders(res)
   }));
   app.use('/sample-videos', express.static(sampleVideosDir, {
-    maxAge: '1d',
+    maxAge: '1y',
+    immutable: true,
     setHeaders: (res) => setMediaCacheHeaders(res)
   }));
 
@@ -179,9 +182,9 @@ export function setupMediaRoutes(app: express.Express) {
       };
       const contentType = mimeMap[ext] || 'video/mp4';
       const cacheHeaders = {
-        'Cache-Control': 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400',
-        'CDN-Cache-Control': 'public, max-age=604800, stale-while-revalidate=86400',
-        'Cloudflare-CDN-Cache-Control': 'public, max-age=604800, stale-while-revalidate=86400',
+        'Cache-Control': 'public, max-age=31536000, s-maxage=31536000, immutable',
+        'CDN-Cache-Control': 'public, max-age=31536000, immutable',
+        'Cloudflare-CDN-Cache-Control': 'public, max-age=31536000, immutable',
         'X-Content-Type-Options': 'nosniff',
         'Cross-Origin-Resource-Policy': 'cross-origin',
       };

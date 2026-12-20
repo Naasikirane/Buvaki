@@ -72,6 +72,70 @@ function deriveTitle(description: string, filename: string): string {
   return base || 'Untitled video';
 }
 
+function canvasToWebpOrJpeg(
+  canvas: HTMLCanvasElement,
+  baseName: string,
+  quality = 0.82
+): Promise<File | null> {
+  return new Promise((resolve) => {
+    canvas.toBlob(
+      (webpBlob) => {
+        if (webpBlob && webpBlob.type === 'image/webp') {
+          resolve(new File([webpBlob], `${baseName}.webp`, { type: 'image/webp' }));
+          return;
+        }
+        canvas.toBlob(
+          (jpgBlob) => {
+            if (!jpgBlob) {
+              resolve(null);
+              return;
+            }
+            resolve(new File([jpgBlob], `${baseName}.jpg`, { type: 'image/jpeg' }));
+          },
+          'image/jpeg',
+          quality
+        );
+      },
+      'image/webp',
+      quality
+    );
+  });
+}
+
+function optimizeThumbnailToWebp(file: File): Promise<File> {
+  if (file.type === 'image/webp' && file.size <= 180 * 1024) {
+    return Promise.resolve(file);
+  }
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = async () => {
+      URL.revokeObjectURL(objectUrl);
+      const maxWidth = 1280;
+      const maxHeight = 720;
+      const scale = Math.min(maxWidth / img.width, maxHeight / img.height, 1);
+      const width = Math.max(1, Math.round(img.width * scale));
+      const height = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(file);
+        return;
+      }
+      ctx.drawImage(img, 0, 0, width, height);
+      const optimized = await canvasToWebpOrJpeg(canvas, `thumb_${Date.now()}`, 0.82);
+      resolve(optimized || file);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(file);
+    };
+    img.src = objectUrl;
+  });
+}
+
 function captureThumbnailFromVideo(file: File): Promise<File | null> {
   return new Promise((resolve) => {
     const objectUrl = URL.createObjectURL(file);
@@ -136,21 +200,7 @@ function captureThumbnailFromVideo(file: File): Promise<File | null> {
             return;
           }
           ctx.drawImage(video, 0, 0, width, height);
-          canvas.toBlob(
-            (blob) => {
-              if (!blob) {
-                finish(null);
-                return;
-              }
-              finish(
-                new File([blob], `thumb_${Date.now()}.jpg`, {
-                  type: 'image/jpeg',
-                })
-              );
-            },
-            'image/jpeg',
-            0.85
-          );
+          canvasToWebpOrJpeg(canvas, `thumb_${Date.now()}`, 0.82).then(finish);
         } catch {
           finish(null);
         }
@@ -319,16 +369,17 @@ export const CreatePage: React.FC<CreatePageProps> = ({
         throw new Error(videoRes.error || 'Video upload failed. Please try again.');
       }
 
-      // 2. Upload user-selected thumbnail, or silently extract one from the video
+      // 2. Upload user-selected thumbnail (optimized to WebP), or silently extract one from the video
       let thumbnailUrl = '';
       if (thumbnailFile) {
         setUploadStage('Uploading thumbnail...');
+        const optimizedThumb = await optimizeThumbnailToWebp(thumbnailFile);
         const thumbRes = await uploadMediaFile(
-          thumbnailFile,
+          optimizedThumb,
           currentUser.id,
           currentUser.handle || '',
           'image',
-          thumbnailFile.name,
+          optimizedThumb.name,
           (pct) => setUploadProgress(75 + Math.round(pct * 0.15))
         );
         if (!thumbRes.success || !thumbRes.url) {

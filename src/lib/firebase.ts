@@ -108,10 +108,19 @@ export async function uploadToFirebaseStorage(
   type: 'video' | 'short' | 'long' | 'image' = 'video',
   onProgress?: (percentage: number) => void
 ): Promise<{ url: string; path: string }> {
-  const ext = file instanceof File 
-    ? (file.name.split('.').pop() || 'mp4').toLowerCase()
-    : 'mp4';
-  
+  const mimeToExt: Record<string, string> = {
+    'image/webp': 'webp',
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/gif': 'gif',
+    'video/mp4': 'mp4',
+    'video/webm': 'webm',
+    'video/quicktime': 'mov',
+  };
+  const ext = file instanceof File
+    ? (file.name.split('.').pop() || mimeToExt[file.type] || (type === 'image' ? 'webp' : 'mp4')).toLowerCase()
+    : (mimeToExt[file.type] || (type === 'image' ? 'webp' : 'mp4'));
+
   // Align with active Firebase Auth UID to ensure match /uploads/{userId}/ in security rules passes
   const activeUid = auth.currentUser?.uid;
   const cleanOwner = activeUid || ownerId || 'users';
@@ -119,10 +128,21 @@ export async function uploadToFirebaseStorage(
   const random = Math.random().toString(36).substring(2, 8);
   const fileName = `${type}_${timestamp}_${random}.${ext}`;
   const filePath = `uploads/${cleanOwner}/${fileName}`;
-  
-  const mimeType = file.type || (ext === 'mp4' ? 'video/mp4' : ext === 'webm' ? 'video/webm' : ext === 'mov' ? 'video/quicktime' : 'application/octet-stream');
+
+  const extToMime: Record<string, string> = {
+    webp: 'image/webp',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    png: 'image/png',
+    gif: 'image/gif',
+    mp4: 'video/mp4',
+    webm: 'video/webm',
+    mov: 'video/quicktime',
+  };
+  const mimeType = file.type || extToMime[ext] || 'application/octet-stream';
   const metadata = {
     contentType: mimeType,
+    cacheControl: 'public, max-age=31536000, immutable',
     customMetadata: {
       ownerId: cleanOwner,
       type,

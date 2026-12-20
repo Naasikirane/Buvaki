@@ -68,10 +68,11 @@ function getFallbackGradient(id: string): string {
 
 interface VideoCardProps {
   post: Post;
+  isPriority?: boolean;
   onSelect: (post: Post) => void;
 }
 
-const VideoCard: React.FC<VideoCardProps> = ({ post, onSelect }) => {
+const VideoCard: React.FC<VideoCardProps> = ({ post, isPriority = false, onSelect }) => {
   const [thumbFailed, setThumbFailed] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
 
@@ -98,7 +99,11 @@ const VideoCard: React.FC<VideoCardProps> = ({ post, onSelect }) => {
             <img
               src={thumbnailSrc}
               alt={post.title}
-              loading="lazy"
+              width={640}
+              height={360}
+              loading={isPriority ? 'eager' : 'lazy'}
+              decoding={isPriority ? 'sync' : 'async'}
+              fetchPriority={isPriority ? 'high' : 'auto'}
               referrerPolicy="no-referrer"
               onError={() => setThumbFailed(true)}
               className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.025]"
@@ -137,7 +142,10 @@ const VideoCard: React.FC<VideoCardProps> = ({ post, onSelect }) => {
               <img
                 src={post.author.avatar}
                 alt={post.author?.username || 'Creator'}
-                loading="lazy"
+                width={36}
+                height={36}
+                loading={isPriority ? 'eager' : 'lazy'}
+                decoding="async"
                 referrerPolicy="no-referrer"
                 onError={() => setAvatarFailed(true)}
                 className="w-full h-full object-cover"
@@ -345,10 +353,11 @@ export const HomeGrid: React.FC<HomeGridProps> = ({
         {/* Responsive Widescreen Video Grid */}
         {!isLoading && !loadError && filteredPosts.length > 0 && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-8">
-            {filteredPosts.map((post) => (
+            {filteredPosts.map((post, index) => (
               <VideoCard
                 key={post.id}
                 post={post}
+                isPriority={index < 4}
                 onSelect={onSelectPost}
               />
             ))}
