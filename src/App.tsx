@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Navbar } from './components/Navbar';
 import { HomeGrid } from './components/HomeGrid';
 import { CreatePage } from './components/CreatePage';
-import { WatchPage } from './components/WatchPage';
+import { WatchPage, WatchRightTab } from './components/WatchPage';
 import {
   Post,
   User,
@@ -56,6 +56,15 @@ export default function App() {
     getRouteFromPath(window.location.pathname)
   );
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
+  const [watchTab, setWatchTab] = useState<WatchRightTab>(() => {
+    const saved = localStorage.getItem('buvaki_watch_tab');
+    return saved === 'comments' ? 'comments' : 'related';
+  });
+
+  const handleWatchTabChange = useCallback((tab: WatchRightTab) => {
+    setWatchTab(tab);
+    localStorage.setItem('buvaki_watch_tab', tab);
+  }, []);
 
   const [notifications] = useState<NotificationItem[]>(() => {
     const saved = localStorage.getItem('buvaki_notifs');
@@ -174,7 +183,12 @@ export default function App() {
             postId={route.postId}
             initialPost={selectedPost}
             currentUser={currentUser}
+            activeTab={watchTab}
+            onChangeTab={handleWatchTabChange}
             onBack={() => navigateTo({ page: 'home' })}
+            onSelectPost={(post) =>
+              navigateTo({ page: 'watch', postId: post.id }, post)
+            }
             onSignIn={handleSignIn}
             isSigningIn={isSigningIn}
           />

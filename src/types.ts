@@ -72,6 +72,9 @@ export interface User {
   authProvider?: 'google' | 'email' | 'phone';
   isProfileCompleted?: boolean;
   isFirstTimeUser?: boolean;
+  followersCount?: number;
+  followingIds?: string[];
+  savedPostIds?: string[];
 }
 
 export interface PollOption {
@@ -116,6 +119,9 @@ export interface Post {
   videoUrl?: string;
   duration?: string;
   viewsCount?: number;
+  bookmarkCount?: number;
+  downloadCount?: number;
+  shareCount?: number;
   isShort?: boolean;
   isLong?: boolean;
   linkUrl?: string;
