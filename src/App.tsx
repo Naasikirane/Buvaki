@@ -1,10 +1,20 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useCallback } from 'react';
 import { Navbar } from './components/Navbar';
 import { HomeGrid } from './components/HomeGrid';
-import { CreatePage } from './components/CreatePage';
-import { WatchPage, WatchRightTab } from './components/WatchPage';
-import { ProfileSetupModal } from './components/ProfileSetupModal';
-import { ProfilePage } from './components/ProfilePage';
+import type { WatchRightTab } from './components/WatchPage';
+
+const CreatePage = lazy(() =>
+  import('./components/CreatePage').then((m) => ({ default: m.CreatePage }))
+);
+const WatchPage = lazy(() =>
+  import('./components/WatchPage').then((m) => ({ default: m.WatchPage }))
+);
+const ProfileSetupModal = lazy(() =>
+  import('./components/ProfileSetupModal').then((m) => ({ default: m.ProfileSetupModal }))
+);
+const ProfilePage = lazy(() =>
+  import('./components/ProfilePage').then((m) => ({ default: m.ProfilePage }))
+);
 import {
   Post,
   User,
@@ -185,12 +195,14 @@ export default function App() {
 
   if (currentUser && currentUser.isProfileCompleted === false) {
     return (
-      <ProfileSetupModal
-        mode="setup"
-        initialUser={currentUser}
-        onComplete={(completedUser) => setCurrentUser(completedUser)}
-        onSignOut={handleSignOut}
-      />
+      <Suspense fallback={<div className="min-h-screen bg-white" />}>
+        <ProfileSetupModal
+          mode="setup"
+          initialUser={currentUser}
+          onComplete={(completedUser) => setCurrentUser(completedUser)}
+          onSignOut={handleSignOut}
+        />
+      </Suspense>
     );
   }
 
@@ -221,41 +233,47 @@ export default function App() {
       )}
       <main>
         {route.page === 'create' ? (
-          <CreatePage
-            currentUser={currentUser}
-            onBack={() => navigateTo({ page: 'home' })}
-            onPublished={() => navigateTo({ page: 'home' })}
-            onSignIn={handleSignIn}
-            isSigningIn={isSigningIn}
-          />
+          <Suspense fallback={<div className="min-h-screen pt-14 bg-white" />}>
+            <CreatePage
+              currentUser={currentUser}
+              onBack={() => navigateTo({ page: 'home' })}
+              onPublished={() => navigateTo({ page: 'home' })}
+              onSignIn={handleSignIn}
+              isSigningIn={isSigningIn}
+            />
+          </Suspense>
         ) : route.page === 'profile' ? (
-          <ProfilePage
-            profileUserId={route.userId}
-            currentUser={currentUser}
-            onBack={() => navigateTo({ page: 'home' })}
-            onEditProfile={() => setIsEditingProfile(true)}
-            onUploadVideo={() => navigateTo({ page: 'create' })}
-            onSelectPost={(post) =>
-              navigateTo({ page: 'watch', postId: post.id }, post)
-            }
-          />
+          <Suspense fallback={<div className="min-h-screen bg-white" />}>
+            <ProfilePage
+              profileUserId={route.userId}
+              currentUser={currentUser}
+              onBack={() => navigateTo({ page: 'home' })}
+              onEditProfile={() => setIsEditingProfile(true)}
+              onUploadVideo={() => navigateTo({ page: 'create' })}
+              onSelectPost={(post) =>
+                navigateTo({ page: 'watch', postId: post.id }, post)
+              }
+            />
+          </Suspense>
         ) : route.page === 'watch' ? (
-          <WatchPage
-            postId={route.postId}
-            initialPost={selectedPost}
-            currentUser={currentUser}
-            activeTab={watchTab}
-            onChangeTab={handleWatchTabChange}
-            onBack={() => navigateTo({ page: 'home' })}
-            onSelectPost={(post) =>
-              navigateTo({ page: 'watch', postId: post.id }, post)
-            }
-            onOpenProfile={(userId) =>
-              navigateTo({ page: 'profile', userId })
-            }
-            onSignIn={handleSignIn}
-            isSigningIn={isSigningIn}
-          />
+          <Suspense fallback={<div className="min-h-screen bg-white" />}>
+            <WatchPage
+              postId={route.postId}
+              initialPost={selectedPost}
+              currentUser={currentUser}
+              activeTab={watchTab}
+              onChangeTab={handleWatchTabChange}
+              onBack={() => navigateTo({ page: 'home' })}
+              onSelectPost={(post) =>
+                navigateTo({ page: 'watch', postId: post.id }, post)
+              }
+              onOpenProfile={(userId) =>
+                navigateTo({ page: 'profile', userId })
+              }
+              onSignIn={handleSignIn}
+              isSigningIn={isSigningIn}
+            />
+          </Suspense>
         ) : (
           <HomeGrid
             searchQuery={searchQuery}
@@ -268,16 +286,18 @@ export default function App() {
       </main>
 
       {isEditingProfile && currentUser && (
-        <ProfileSetupModal
-          mode="edit"
-          initialUser={currentUser}
-          onComplete={(updatedUser) => {
-            setCurrentUser(updatedUser);
-            setIsEditingProfile(false);
-          }}
-          onCancel={() => setIsEditingProfile(false)}
-          onSignOut={handleSignOut}
-        />
+        <Suspense fallback={null}>
+          <ProfileSetupModal
+            mode="edit"
+            initialUser={currentUser}
+            onComplete={(updatedUser) => {
+              setCurrentUser(updatedUser);
+              setIsEditingProfile(false);
+            }}
+            onCancel={() => setIsEditingProfile(false)}
+            onSignOut={handleSignOut}
+          />
+        </Suspense>
       )}
     </div>
   );

@@ -40,13 +40,6 @@ import {
   ConfirmationResult,
   getAdditionalUserInfo
 } from 'firebase/auth';
-import {
-  getStorage,
-  ref as storageRef,
-  uploadBytesResumable,
-  getDownloadURL,
-  deleteObject
-} from 'firebase/storage';
 
 import firebaseConfig from '../../firebase-applet-config.json';
 import { Post, SubBuvaki, Comment, ChatMessage, User, ChatChannel } from '../types';
@@ -97,7 +90,11 @@ export const db = firebaseConfig.firestoreDatabaseId
     });
 
 export const auth = getAuth(app);
-export const storage = getStorage(app);
+
+async function loadStorageModule() {
+  const mod = await import('firebase/storage');
+  return { ...mod, storageInstance: mod.getStorage(app) };
+}
 
 /**
  * Uploads media directly to Firebase Cloud Storage (pistabish.firebasestorage.app)
@@ -150,7 +147,8 @@ export async function uploadToFirebaseStorage(
     }
   };
 
-  const fileRef = storageRef(storage, filePath);
+  const { ref: storageRef, uploadBytesResumable, getDownloadURL, storageInstance } = await loadStorageModule();
+  const fileRef = storageRef(storageInstance, filePath);
   const uploadTask = uploadBytesResumable(fileRef, file, metadata);
 
   return new Promise((resolve, reject) => {
@@ -558,11 +556,14 @@ export const dbCompleteWipeVideo = async (post: Post, currentUserId: string): Pr
   const urlsToDelete = [post.videoUrl, post.imageUrl].filter(
     (u): u is string => Boolean(u && u.includes('firebasestorage.googleapis.com'))
   );
-  for (const url of urlsToDelete) {
-    try {
-      await deleteObject(storageRef(storage, url));
-    } catch {
-      // Ignore if file was already removed or rules deny deletion
+  if (urlsToDelete.length > 0) {
+    const { ref: storageRef, deleteObject, storageInstance } = await loadStorageModule();
+    for (const url of urlsToDelete) {
+      try {
+        await deleteObject(storageRef(storageInstance, url));
+      } catch {
+        // Ignore if file was already removed or rules deny deletion
+      }
     }
   }
 

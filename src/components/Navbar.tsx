@@ -1,6 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ViewMode, User, NotificationItem, SupportedLanguage } from '../types';
-import { getTranslation } from '../lib/translations';
 import { useCountryCode } from '../lib/useCountryCode';
 import { 
   Search, 
@@ -71,7 +70,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   onLogoClick,
   theme = 'light'
 }) => {
-  const t = getTranslation(selectedLanguage.code);
   const countryCode = useCountryCode();
   const unreadCount = notifications.filter((n) => !n.read).length;
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);

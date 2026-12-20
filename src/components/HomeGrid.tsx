@@ -68,11 +68,17 @@ function getFallbackGradient(id: string): string {
 
 interface VideoCardProps {
   post: Post;
-  isPriority?: boolean;
+  isLcpCandidate?: boolean;
+  isAboveFold?: boolean;
   onSelect: (post: Post) => void;
 }
 
-const VideoCard: React.FC<VideoCardProps> = ({ post, isPriority = false, onSelect }) => {
+const VideoCard: React.FC<VideoCardProps> = ({
+  post,
+  isLcpCandidate = false,
+  isAboveFold = false,
+  onSelect,
+}) => {
   const [thumbFailed, setThumbFailed] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
 
@@ -101,9 +107,9 @@ const VideoCard: React.FC<VideoCardProps> = ({ post, isPriority = false, onSelec
               alt={post.title}
               width={640}
               height={360}
-              loading={isPriority ? 'eager' : 'lazy'}
-              decoding={isPriority ? 'sync' : 'async'}
-              fetchPriority={isPriority ? 'high' : 'auto'}
+              loading={isAboveFold ? 'eager' : 'lazy'}
+              decoding={isLcpCandidate ? 'sync' : 'async'}
+              fetchPriority={isLcpCandidate ? 'high' : 'auto'}
               referrerPolicy="no-referrer"
               onError={() => setThumbFailed(true)}
               className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.025]"
@@ -144,8 +150,9 @@ const VideoCard: React.FC<VideoCardProps> = ({ post, isPriority = false, onSelec
                 alt={post.author?.username || 'Creator'}
                 width={36}
                 height={36}
-                loading={isPriority ? 'eager' : 'lazy'}
+                loading={isAboveFold ? 'eager' : 'lazy'}
                 decoding="async"
+                fetchPriority="low"
                 referrerPolicy="no-referrer"
                 onError={() => setAvatarFailed(true)}
                 className="w-full h-full object-cover"
@@ -207,19 +214,79 @@ const CardSkeleton: React.FC = () => (
   </div>
 );
 
+const HOME_FEED_CACHE_KEY = 'buvaki_home_feed_v1';
+const HOME_FEED_CACHE_LIMIT = 24;
+
+function readCachedHomePosts(): Post[] {
+  try {
+    const raw = localStorage.getItem(HOME_FEED_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (p): p is Post =>
+        Boolean(p && typeof p.id === 'string' && typeof p.title === 'string')
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedHomePosts(posts: Post[]): void {
+  try {
+    const sorted = [...posts]
+      .sort((a, b) => {
+        const timeA = a.createdAtEpoch || getTimestampEpoch(a.createdAt || a.timestamp);
+        const timeB = b.createdAtEpoch || getTimestampEpoch(b.createdAt || b.timestamp);
+        return timeB - timeA;
+      })
+      .slice(0, HOME_FEED_CACHE_LIMIT)
+      .map((p) => ({
+        id: p.id,
+        title: p.title,
+        imageUrl: p.imageUrl,
+        videoUrl: p.videoUrl,
+        duration: p.duration,
+        viewsCount: p.viewsCount,
+        score: p.score,
+        createdAt: p.createdAt,
+        createdAtEpoch: p.createdAtEpoch,
+        timestamp: p.timestamp,
+        type: p.type,
+        isLong: p.isLong,
+        isShort: p.isShort,
+        authorId: p.authorId,
+        author: p.author
+          ? {
+              id: p.author.id,
+              username: p.author.username,
+              handle: p.author.handle,
+              avatar: p.author.avatar,
+            }
+          : undefined,
+      }));
+    localStorage.setItem(HOME_FEED_CACHE_KEY, JSON.stringify(sorted));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export const HomeGrid: React.FC<HomeGridProps> = ({
   searchQuery,
   onClearSearch,
   onSelectPost,
 }) => {
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [posts, setPosts] = useState<Post[]>(() => readCachedHomePosts());
+  const [isLoading, setIsLoading] = useState<boolean>(() => readCachedHomePosts().length === 0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retryToken, setRetryToken] = useState(0);
 
   // Subscribe to bounded posts stream for real-time Home grid updates
   useEffect(() => {
-    setIsLoading(true);
+    setPosts((prev) => {
+      if (prev.length === 0) setIsLoading(true);
+      return prev;
+    });
     setLoadError(null);
     const postsQuery = query(collection(db, 'posts'), limit(60));
     const unsubscribe = onSnapshot(
@@ -233,13 +300,20 @@ export const HomeGrid: React.FC<HomeGridProps> = ({
             if (p.authorId && isUnauthenticatedProfile({ id: p.authorId })) return false;
             return isLongformVideoPost(p);
           });
-        setPosts(deduplicatePosts(raw));
+        const deduped = deduplicatePosts(raw);
+        setPosts(deduped);
+        writeCachedHomePosts(deduped);
         setIsLoading(false);
         setLoadError(null);
       },
       (err) => {
         handleFirestoreError(err, OperationType.LIST, 'posts');
-        setLoadError('Could not load videos right now. Please try again.');
+        setPosts((prev) => {
+          if (prev.length === 0) {
+            setLoadError('Could not load videos right now. Please try again.');
+          }
+          return prev;
+        });
         setIsLoading(false);
       }
     );
@@ -277,6 +351,27 @@ export const HomeGrid: React.FC<HomeGridProps> = ({
   }, [posts, searchQuery]);
 
   const hasActiveFilter = searchQuery.trim().length > 0;
+  const lcpThumbUrl =
+    filteredPosts[0]?.imageUrl ||
+    (filteredPosts[0] as unknown as { thumbnailUrl?: string } | undefined)?.thumbnailUrl ||
+    '';
+
+  useEffect(() => {
+    if (!lcpThumbUrl || typeof document === 'undefined') return;
+    const selector = 'link[data-buvaki-lcp-preload="true"]';
+    let link = document.head.querySelector<HTMLLinkElement>(selector);
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'preload';
+      link.as = 'image';
+      link.setAttribute('fetchpriority', 'high');
+      link.setAttribute('data-buvaki-lcp-preload', 'true');
+      document.head.appendChild(link);
+    }
+    if (link.href !== lcpThumbUrl) {
+      link.href = lcpThumbUrl;
+    }
+  }, [lcpThumbUrl]);
 
   return (
     <section className="w-full pt-14 bg-white min-h-screen">
@@ -357,7 +452,8 @@ export const HomeGrid: React.FC<HomeGridProps> = ({
               <VideoCard
                 key={post.id}
                 post={post}
-                isPriority={index < 4}
+                isLcpCandidate={index === 0}
+                isAboveFold={index < 4}
                 onSelect={onSelectPost}
               />
             ))}
