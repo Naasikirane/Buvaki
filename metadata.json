@@ -1,6 +1,6 @@
 {
   "name": "Buvaki",
-  "description": "Buvaki is a modern social media and community platform featuring sub-buvakis, interactive threads, live chat channels, and real-time discussions.",
+  "description": "Watch widescreen videos, upload your own content, customize your creator profile, like, comment, and follow creators on Buvaki.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

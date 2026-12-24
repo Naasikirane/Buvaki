@@ -159,7 +159,7 @@ export default function App() {
     } else if (route.page === 'create') {
       document.title = 'Upload video — Buvaki';
     } else if (route.page === 'home') {
-      document.title = 'Buvaki';
+      document.title = 'Buvaki – Watch, Upload & Share Videos';
     }
   }, [route.page, currentUser]);
 
