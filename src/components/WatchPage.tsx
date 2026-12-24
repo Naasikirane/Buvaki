@@ -489,16 +489,43 @@ export const WatchPage: React.FC<WatchPageProps> = ({
 
   if (isLoadingPost) {
     return (
-      <section className="w-full min-h-screen lg:h-screen bg-white flex flex-col lg:flex-row">
-        <div className="flex-1 min-w-0 aspect-video lg:aspect-auto lg:h-screen bg-[#111111] animate-pulse" />
-        <div className="w-full lg:w-[300px] xl:w-[320px] shrink-0 lg:h-screen border-l border-[#0f0f0f]/10 bg-white animate-pulse" />
+      <section className="w-full min-h-screen bg-white pt-14">
+        <div className="w-full max-w-[1720px] mx-auto px-4 sm:px-5 lg:px-6 pt-5 pb-12 flex flex-col lg:flex-row lg:items-start gap-6">
+          <div className="flex-1 min-w-0 space-y-4">
+            <div className="aspect-video w-full rounded-[12px] bg-[#111111] animate-pulse" />
+            <div className="h-6 w-3/4 rounded-[8px] bg-[#f2f2f2] animate-pulse" />
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-[#f2f2f2] animate-pulse" />
+                <div className="space-y-1.5">
+                  <div className="h-3.5 w-28 rounded bg-[#f2f2f2] animate-pulse" />
+                  <div className="h-3 w-20 rounded bg-[#f2f2f2] animate-pulse" />
+                </div>
+              </div>
+              <div className="h-9 w-48 rounded-[10px] bg-[#f2f2f2] animate-pulse" />
+            </div>
+            <div className="h-24 w-full rounded-[12px] bg-[#f2f2f2] animate-pulse" />
+          </div>
+          <aside className="w-full lg:w-[360px] xl:w-[400px] shrink-0 space-y-3">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="flex gap-2.5">
+                <div className="w-40 aspect-video rounded-[8px] bg-[#f2f2f2] animate-pulse shrink-0" />
+                <div className="flex-1 space-y-2 py-0.5">
+                  <div className="h-3.5 w-full rounded bg-[#f2f2f2] animate-pulse" />
+                  <div className="h-3.5 w-2/3 rounded bg-[#f2f2f2] animate-pulse" />
+                  <div className="h-3 w-1/2 rounded bg-[#f2f2f2] animate-pulse" />
+                </div>
+              </div>
+            ))}
+          </aside>
+        </div>
       </section>
     );
   }
 
   if (postNotFound || !post) {
     return (
-      <section className="w-full min-h-screen bg-white flex items-center justify-center px-4">
+      <section className="w-full min-h-screen bg-white pt-14 flex items-center justify-center px-4">
         <div className="max-w-sm text-center">
           <div className="w-12 h-12 rounded-[10px] bg-[#f2f2f2] flex items-center justify-center mx-auto mb-4">
             <Film className="w-6 h-6 text-[#ff235a]" />
@@ -536,209 +563,115 @@ export const WatchPage: React.FC<WatchPageProps> = ({
   const timestampSource = post.createdAt || post.timestamp;
   const viewsCount = Math.max(0, post.viewsCount || 0);
   const descriptionText = (post.content || '').trim();
-  const hasLongDescription = descriptionText.length > 240;
+  const hasLongDescription = descriptionText.length > 260;
   const displayedDescription =
     hasLongDescription && !isDescExpanded
-      ? `${descriptionText.slice(0, 240).trimEnd()}...`
+      ? `${descriptionText.slice(0, 260).trimEnd()}...`
       : descriptionText;
 
   return (
-    <section className="w-full min-h-screen lg:h-screen bg-white flex flex-col lg:flex-row lg:overflow-hidden">
-      {/* Left Side: Full-screen Edge-to-edge Video Player (sharp corners) */}
-      <div className="relative flex-1 min-w-0 w-full aspect-video lg:aspect-auto lg:h-screen bg-black rounded-none overflow-hidden flex items-center justify-center group">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Back to home"
-          title="Back to home"
-          className="absolute top-3 left-3 z-20 w-9 h-9 rounded-[10px] bg-black/55 hover:bg-black/80 text-white flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
-        >
-          <ChevronLeft className="w-5 h-5" />
-        </button>
+    <section className="w-full min-h-screen bg-white pt-14">
+      <div className="w-full max-w-[1720px] mx-auto px-4 sm:px-5 lg:px-6 pt-5 pb-14 flex flex-col lg:flex-row lg:items-start gap-6">
+        {/* Left Primary Column: Curved Video Player, Title, Creator, Description, Comments */}
+        <div className="flex-1 min-w-0">
+          {/* Slightly curved widescreen video player */}
+          <div className="relative aspect-video w-full bg-black rounded-[12px] overflow-hidden ring-1 ring-black/8">
+            <VideoPlayer
+              src={post.videoUrl}
+              poster={post.imageUrl || undefined}
+              title={post.title}
+              autoPlay
+              canPlay={canPlayVideo}
+              onError={() => setVideoError(true)}
+            />
+          </div>
 
-        <VideoPlayer
-          src={post.videoUrl}
-          poster={post.imageUrl || undefined}
-          title={post.title}
-          autoPlay
-          canPlay={canPlayVideo}
-          onError={() => setVideoError(true)}
-        />
-      </div>
+          {/* Video Title */}
+          <h1 className="mt-3.5 text-[18px] sm:text-[20px] font-bold leading-[1.3] tracking-[-0.015em] text-[#0f0f0f] break-words">
+            {post.title}
+          </h1>
 
-      {/* Right Side: Thin, Compact White Sidebar with Related & Comments Tabs */}
-      <aside className="w-full lg:w-[300px] xl:w-[320px] shrink-0 lg:h-screen flex flex-col bg-white border-t lg:border-t-0 lg:border-l border-[#0f0f0f]/10 rounded-none">
-        {/* Two Text-Only Tabs */}
-        <div
-          role="tablist"
-          aria-label="Video panel tabs"
-          className="grid grid-cols-2 border-b border-[#0f0f0f]/10 shrink-0"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'related'}
-            onClick={() => onChangeTab('related')}
-            className={`h-10 text-[13px] transition-colors border-b-2 -mb-px focus:outline-none ${
-              activeTab === 'related'
-                ? 'border-[#0f0f0f] text-[#0f0f0f] font-semibold'
-                : 'border-transparent text-[#606060] hover:text-[#0f0f0f] font-medium'
-            }`}
-          >
-            Related
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'comments'}
-            onClick={() => onChangeTab('comments')}
-            className={`h-10 text-[13px] transition-colors border-b-2 -mb-px focus:outline-none ${
-              activeTab === 'comments'
-                ? 'border-[#0f0f0f] text-[#0f0f0f] font-semibold'
-                : 'border-transparent text-[#606060] hover:text-[#0f0f0f] font-medium'
-            }`}
-          >
-            Comments
-          </button>
-        </div>
-
-        {activeTab === 'related' ? (
-          /* Related Tab: Publisher Info + Follow + Interaction Row */
-          <div className="flex-1 overflow-y-auto px-4 py-4 space-y-5 custom-scrollbar">
-            {/* Publisher Profile Info + Follow Button */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => publisherId && onOpenProfile?.(publisherId)}
-                  disabled={!publisherId || !onOpenProfile}
-                  className="flex items-center gap-2.5 min-w-0 text-left focus:outline-none group disabled:cursor-default"
-                >
-                  <div className="w-10 h-10 rounded-full overflow-hidden shrink-0 bg-[#e5e5e5] ring-1 ring-black/10 flex items-center justify-center">
-                    {publisherAvatar && !publisherAvatarFailed ? (
-                      <img
-                        src={publisherAvatar}
-                        alt={publisherName}
-                        referrerPolicy="no-referrer"
-                        onError={() => setPublisherAvatarFailed(true)}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <span className="text-xs font-semibold text-[#0f0f0f]/80">
-                        {getInitials(publisherName)}
-                      </span>
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-[#0f0f0f] truncate group-hover:underline">
-                      {publisherName}
-                    </p>
-                    <p className="text-xs text-[#606060] truncate tabular-nums">
-                      {publisherHandle}
-                      {followersCount > 0 && (
-                        <>
-                          {publisherHandle ? ' · ' : ''}
-                          {formatCompactCount(followersCount)}{' '}
-                          {followersCount === 1 ? 'follower' : 'followers'}
-                        </>
-                      )}
-                    </p>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleToggleFollow}
-                  disabled={isTogglingFollow}
-                  className={`h-8 px-3 rounded-[10px] text-xs font-semibold inline-flex items-center gap-1 shrink-0 transition-colors disabled:opacity-60 ${
-                    isFollowing
-                      ? 'bg-[#f2f2f2] hover:bg-[#e5e5e5] text-[#0f0f0f]'
-                      : 'bg-[#0f0f0f] hover:bg-[#272727] text-white'
-                  }`}
-                >
-                  {isFollowing ? (
-                    <span>Following</span>
+          {/* Creator Info & Action Buttons Row */}
+          <div className="mt-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            {/* Creator Profile + Follow */}
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => publisherId && onOpenProfile?.(publisherId)}
+                disabled={!publisherId || !onOpenProfile}
+                className="flex items-center gap-2.5 min-w-0 text-left focus:outline-none group disabled:cursor-default"
+              >
+                <div className="w-10 h-10 rounded-full overflow-hidden shrink-0 bg-[#e5e5e5] ring-1 ring-black/10 flex items-center justify-center">
+                  {publisherAvatar && !publisherAvatarFailed ? (
+                    <img
+                      src={publisherAvatar}
+                      alt={publisherName}
+                      width={40}
+                      height={40}
+                      referrerPolicy="no-referrer"
+                      onError={() => setPublisherAvatarFailed(true)}
+                      className="w-full h-full object-cover"
+                    />
                   ) : (
-                    <>
-                      <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                      <span>Follow</span>
-                    </>
+                    <span className="text-xs font-semibold text-[#0f0f0f]/80">
+                      {getInitials(publisherName)}
+                    </span>
                   )}
-                </button>
-              </div>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[15px] font-semibold text-[#0f0f0f] truncate group-hover:underline leading-tight">
+                    {publisherName}
+                  </p>
+                  <p className="mt-0.5 text-[12px] text-[#606060] truncate tabular-nums leading-tight">
+                    {publisherHandle}
+                    {followersCount > 0 && (
+                      <>
+                        {publisherHandle ? ' · ' : ''}
+                        {formatCompactCount(followersCount)}{' '}
+                        {followersCount === 1 ? 'follower' : 'followers'}
+                      </>
+                    )}
+                  </p>
+                </div>
+              </button>
 
-              {publisherBio && (
-                <p className="text-xs leading-relaxed text-[#606060] whitespace-pre-line break-words">
-                  {publisherBio}
-                </p>
-              )}
+              <button
+                type="button"
+                onClick={handleToggleFollow}
+                disabled={isTogglingFollow}
+                className={`h-9 px-4 rounded-[10px] text-[13px] font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors disabled:opacity-60 ${
+                  isFollowing
+                    ? 'bg-[#f2f2f2] hover:bg-[#e5e5e5] text-[#0f0f0f]'
+                    : 'bg-[#0f0f0f] hover:bg-[#272727] text-white'
+                }`}
+              >
+                {isFollowing ? (
+                  <span>Following</span>
+                ) : (
+                  <>
+                    <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                    <span>Follow</span>
+                  </>
+                )}
+              </button>
             </div>
 
-            {/* Video Description + Views + Publish Date & Time */}
-            <div className="pt-4 border-t border-[#0f0f0f]/10 space-y-2">
-              {displayedDescription ? (
-                <p className="text-[13px] leading-relaxed text-[#0f0f0f]/90 whitespace-pre-line break-words">
-                  {displayedDescription}
-                </p>
-              ) : (
-                <p className="text-[13px] text-[#606060]">No description.</p>
-              )}
-
-              {hasLongDescription && (
-                <button
-                  type="button"
-                  onClick={() => setIsDescExpanded((v) => !v)}
-                  className="text-xs font-semibold text-[#0f0f0f] hover:underline"
-                >
-                  {isDescExpanded ? 'Show less' : 'Show more'}
-                </button>
-              )}
-
-              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[#606060] tabular-nums pt-0.5">
-                <span>
-                  {formatCompactCount(viewsCount)}{' '}
-                  {viewsCount === 1 ? 'view' : 'views'}
-                </span>
-                <span aria-hidden="true">·</span>
-                <time
-                  dateTime={timestampSource}
-                  title={formatFullExactDateTime(timestampSource)}
-                >
-                  {formatPublishDateTime(timestampSource)}
-                </time>
-              </div>
-            </div>
-
-            {/* Interaction Row: Love, Comment, Bookmark, Download, Share */}
-            <div className="pt-4 border-t border-[#0f0f0f]/10 grid grid-cols-5 gap-1">
+            {/* Action Buttons: Love, Save, Download, Share */}
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0">
               <button
                 type="button"
                 onClick={handleToggleLove}
                 disabled={isTogglingLove}
                 aria-label="Love"
                 aria-pressed={isLoved}
-                className="flex flex-col items-center gap-1 py-2 rounded-[10px] hover:bg-[#f2f2f2] transition-colors disabled:opacity-60"
+                className="h-9 px-3.5 rounded-[10px] bg-[#f2f2f2] hover:bg-[#e5e5e5] text-[#0f0f0f] text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-60 shrink-0 tabular-nums"
               >
                 <Heart
-                  className={`w-[19px] h-[19px] ${
+                  className={`w-[17px] h-[17px] ${
                     isLoved ? 'fill-[#ff235a] text-[#ff235a]' : 'text-[#0f0f0f]'
                   }`}
                 />
-                <span className="text-[11px] font-medium text-[#606060] tabular-nums leading-none">
-                  {formatCompactCount(loveCount)}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onChangeTab('comments')}
-                aria-label="Comments"
-                className="flex flex-col items-center gap-1 py-2 rounded-[10px] hover:bg-[#f2f2f2] transition-colors"
-              >
-                <MessageCircle className="w-[19px] h-[19px] text-[#0f0f0f]" />
-                <span className="text-[11px] font-medium text-[#606060] tabular-nums leading-none">
-                  {formatCompactCount(commentCount)}
-                </span>
+                <span>{formatCompactCount(loveCount)}</span>
               </button>
 
               <button
@@ -747,16 +680,14 @@ export const WatchPage: React.FC<WatchPageProps> = ({
                 disabled={isTogglingBookmark}
                 aria-label="Bookmark"
                 aria-pressed={isBookmarked}
-                className="flex flex-col items-center gap-1 py-2 rounded-[10px] hover:bg-[#f2f2f2] transition-colors disabled:opacity-60"
+                className="h-9 px-3.5 rounded-[10px] bg-[#f2f2f2] hover:bg-[#e5e5e5] text-[#0f0f0f] text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-60 shrink-0 tabular-nums"
               >
                 <Bookmark
-                  className={`w-[19px] h-[19px] ${
+                  className={`w-[17px] h-[17px] ${
                     isBookmarked ? 'fill-[#0f0f0f] text-[#0f0f0f]' : 'text-[#0f0f0f]'
                   }`}
                 />
-                <span className="text-[11px] font-medium text-[#606060] tabular-nums leading-none">
-                  {formatCompactCount(bookmarkCount)}
-                </span>
+                <span>{bookmarkCount > 0 ? formatCompactCount(bookmarkCount) : 'Save'}</span>
               </button>
 
               <button
@@ -764,103 +695,100 @@ export const WatchPage: React.FC<WatchPageProps> = ({
                 onClick={handleDownload}
                 disabled={!isPlayableUrl(post.videoUrl)}
                 aria-label="Download"
-                className="flex flex-col items-center gap-1 py-2 rounded-[10px] hover:bg-[#f2f2f2] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                className="h-9 px-3.5 rounded-[10px] bg-[#f2f2f2] hover:bg-[#e5e5e5] text-[#0f0f0f] text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed shrink-0 tabular-nums"
               >
-                <Download className="w-[19px] h-[19px] text-[#0f0f0f]" />
-                <span className="text-[11px] font-medium text-[#606060] tabular-nums leading-none">
-                  {formatCompactCount(downloadCount)}
-                </span>
+                <Download className="w-[17px] h-[17px] text-[#0f0f0f]" />
+                <span>{downloadCount > 0 ? formatCompactCount(downloadCount) : 'Download'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleShare}
                 aria-label="Share"
-                className="flex flex-col items-center gap-1 py-2 rounded-[10px] hover:bg-[#f2f2f2] transition-colors"
+                className="h-9 px-3.5 rounded-[10px] bg-[#f2f2f2] hover:bg-[#e5e5e5] text-[#0f0f0f] text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors shrink-0 tabular-nums"
               >
                 {copiedShare ? (
-                  <Check className="w-[19px] h-[19px] text-[#0f0f0f]" />
+                  <Check className="w-[17px] h-[17px] text-[#0f0f0f]" />
                 ) : (
-                  <Share2 className="w-[19px] h-[19px] text-[#0f0f0f]" />
+                  <Share2 className="w-[17px] h-[17px] text-[#0f0f0f]" />
                 )}
-                <span className="text-[11px] font-medium text-[#606060] tabular-nums leading-none">
-                  {formatCompactCount(shareCount)}
+                <span>
+                  {copiedShare
+                    ? 'Copied'
+                    : shareCount > 0
+                    ? formatCompactCount(shareCount)
+                    : 'Share'}
                 </span>
               </button>
             </div>
-
-            {/* More Videos from the Same Creator (Single Column) */}
-            <div className="pt-4 border-t border-[#0f0f0f]/10 space-y-3">
-              <h3 className="text-xs font-semibold text-[#0f0f0f] truncate">
-                More from {publisherName}
-              </h3>
-
-              {isLoadingCreatorVideos ? (
-                <div className="space-y-3" aria-hidden="true">
-                  {Array.from({ length: 2 }).map((_, i) => (
-                    <div key={i} className="space-y-2">
-                      <div className="aspect-video w-full rounded-[10px] bg-[#f2f2f2] animate-pulse" />
-                      <div className="h-3.5 w-4/5 rounded bg-[#f2f2f2] animate-pulse" />
-                      <div className="h-3 w-2/5 rounded bg-[#f2f2f2] animate-pulse" />
-                    </div>
-                  ))}
-                </div>
-              ) : creatorVideos.length === 0 ? (
-                <p className="text-xs text-[#606060]">No other videos yet.</p>
-              ) : (
-                <div className="flex flex-col gap-3.5">
-                  {creatorVideos.map((item) => (
-                    <CreatorVideoCard
-                      key={item.id}
-                      post={item}
-                      onSelect={onSelectPost}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
           </div>
-        ) : (
-          /* Comments Tab: Scrollable White Comments List + Pinned Composer */
-          <>
-            <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-3.5 custom-scrollbar min-h-[220px]">
-              {isLoadingComments ? (
-                <div className="space-y-3.5" aria-hidden="true">
-                  {Array.from({ length: 3 }).map((_, i) => (
-                    <div key={i} className="flex items-start gap-2">
-                      <div className="w-7 h-7 rounded-full bg-[#f2f2f2] animate-pulse shrink-0" />
-                      <div className="flex-1 space-y-1.5 pt-0.5">
-                        <div className="h-3 w-20 rounded bg-[#f2f2f2] animate-pulse" />
-                        <div className="h-3.5 w-11/12 rounded bg-[#f2f2f2] animate-pulse" />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : comments.length === 0 ? (
-                <div className="py-10 text-center">
-                  <p className="text-[13px] font-medium text-[#0f0f0f]">No comments yet</p>
-                  <p className="mt-1 text-xs text-[#606060]">
-                    Be the first to share your thoughts.
-                  </p>
-                </div>
-              ) : (
-                comments.map((comment) => (
-                  <CommentItem key={comment.id} comment={comment} />
-                ))
-              )}
+
+          {/* Description Card Below Video Player */}
+          <div className="mt-4 rounded-[12px] bg-[#f2f2f2]/85 p-3.5 space-y-2">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] font-semibold text-[#0f0f0f] tabular-nums">
+              <span>
+                {formatCompactCount(viewsCount)}{' '}
+                {viewsCount === 1 ? 'view' : 'views'}
+              </span>
+              <span aria-hidden="true" className="text-[#606060]">·</span>
+              <time
+                dateTime={timestampSource}
+                title={formatFullExactDateTime(timestampSource)}
+              >
+                {formatPublishDateTime(timestampSource)}
+              </time>
             </div>
 
-            <div className="p-2.5 border-t border-[#0f0f0f]/8 bg-white shrink-0">
+            {displayedDescription ? (
+              <p className="text-[14px] leading-relaxed text-[#0f0f0f]/90 whitespace-pre-line break-words">
+                {displayedDescription}
+              </p>
+            ) : (
+              <p className="text-[13px] text-[#606060]">No description provided.</p>
+            )}
+
+            {publisherBio && isDescExpanded && (
+              <p className="pt-2 border-t border-[#0f0f0f]/10 text-[12px] leading-relaxed text-[#606060] whitespace-pre-line break-words">
+                <span className="font-semibold text-[#0f0f0f]">{publisherName}:</span>{' '}
+                {publisherBio}
+              </p>
+            )}
+
+            {hasLongDescription && (
+              <button
+                type="button"
+                onClick={() => setIsDescExpanded((v) => !v)}
+                className="text-[13px] font-semibold text-[#0f0f0f] hover:underline pt-0.5"
+              >
+                {isDescExpanded ? 'Show less' : 'Show more'}
+              </button>
+            )}
+          </div>
+
+          {/* Comments Section Below Description */}
+          <div className="mt-6 pt-5 border-t border-[#0f0f0f]/10">
+            <div className="flex items-center gap-2 mb-4">
+              <MessageCircle className="w-5 h-5 text-[#0f0f0f]" />
+              <h2 className="text-[16px] font-bold text-[#0f0f0f] tabular-nums">
+                {formatCompactCount(commentCount)}{' '}
+                {commentCount === 1 ? 'Comment' : 'Comments'}
+              </h2>
+            </div>
+
+            {/* Comment Composer */}
+            <div className="mb-6">
               {currentUser ? (
                 <form onSubmit={handleSubmitComment} className="space-y-1.5">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-3">
                     <img
                       src={currentUser.avatar}
                       alt={currentUser.username}
+                      width={36}
+                      height={36}
                       referrerPolicy="no-referrer"
-                      className="w-7 h-7 rounded-full object-cover ring-1 ring-black/10 shrink-0"
+                      className="w-9 h-9 rounded-full object-cover ring-1 ring-black/10 shrink-0"
                     />
-                    <div className="flex-1 flex items-center gap-1.5 rounded-[10px] bg-[#f4f4f4] px-2.5 h-9 focus-within:ring-1 focus-within:ring-[#0f0f0f]/30 transition-shadow">
+                    <div className="flex-1 flex items-center gap-2 rounded-[10px] bg-[#f4f4f4] px-3.5 h-10 focus-within:ring-1 focus-within:ring-[#0f0f0f]/30 transition-shadow">
                       <input
                         type="text"
                         value={commentText}
@@ -868,24 +796,24 @@ export const WatchPage: React.FC<WatchPageProps> = ({
                         disabled={isPostingComment}
                         placeholder="Add a comment..."
                         maxLength={2000}
-                        className="w-full bg-transparent text-[13px] text-[#0f0f0f] placeholder-[#737373] focus:outline-none disabled:opacity-60"
+                        className="w-full bg-transparent text-[14px] text-[#0f0f0f] placeholder-[#737373] focus:outline-none disabled:opacity-60"
                       />
                       <button
                         type="submit"
                         disabled={isPostingComment || !commentText.trim()}
                         aria-label="Post comment"
-                        className="w-6 h-6 rounded-[6px] flex items-center justify-center text-[#0f0f0f] hover:bg-black/8 disabled:opacity-35 transition-colors shrink-0"
+                        className="w-7 h-7 rounded-[7px] flex items-center justify-center text-[#0f0f0f] hover:bg-black/8 disabled:opacity-35 transition-colors shrink-0"
                       >
                         {isPostingComment ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <Loader2 className="w-4 h-4 animate-spin" />
                         ) : (
-                          <Send className="w-3.5 h-3.5" />
+                          <Send className="w-4 h-4" />
                         )}
                       </button>
                     </div>
                   </div>
                   {commentError && (
-                    <p className="text-[11px] text-[#cc0000] pl-9">{commentError}</p>
+                    <p className="text-xs text-[#cc0000] pl-12">{commentError}</p>
                   )}
                 </form>
               ) : (
@@ -893,7 +821,7 @@ export const WatchPage: React.FC<WatchPageProps> = ({
                   type="button"
                   onClick={onSignIn}
                   disabled={isSigningIn}
-                  className="w-full h-9 rounded-[10px] bg-[#f2f2f2] hover:bg-[#e5e5e5] text-[#0f0f0f] text-[13px] font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+                  className="h-10 px-4 rounded-[10px] bg-[#f2f2f2] hover:bg-[#e5e5e5] text-[#0f0f0f] text-[13px] font-medium inline-flex items-center gap-2 transition-colors disabled:opacity-60"
                 >
                   {isSigningIn ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -904,9 +832,73 @@ export const WatchPage: React.FC<WatchPageProps> = ({
                 </button>
               )}
             </div>
-          </>
-        )}
-      </aside>
+
+            {/* Comments List */}
+            {isLoadingComments ? (
+              <div className="space-y-4" aria-hidden="true">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <div key={i} className="flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-full bg-[#f2f2f2] animate-pulse shrink-0" />
+                    <div className="flex-1 space-y-1.5 pt-0.5">
+                      <div className="h-3 w-24 rounded bg-[#f2f2f2] animate-pulse" />
+                      <div className="h-3.5 w-3/4 rounded bg-[#f2f2f2] animate-pulse" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : comments.length === 0 ? (
+              <div className="py-8 text-center rounded-[12px] bg-[#fafafa]">
+                <p className="text-[14px] font-medium text-[#0f0f0f]">No comments yet</p>
+                <p className="mt-1 text-xs text-[#606060]">
+                  Be the first to share your thoughts.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {comments.map((comment) => (
+                  <CommentItem key={comment.id} comment={comment} />
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Right Sidebar: More Videos from the Same Creator */}
+        <aside className="w-full lg:w-[360px] xl:w-[400px] shrink-0 space-y-3">
+          <h3 className="text-[14px] font-bold text-[#0f0f0f] truncate">
+            More from {publisherName}
+          </h3>
+
+          {isLoadingCreatorVideos ? (
+            <div className="space-y-3" aria-hidden="true">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} className="flex gap-2.5">
+                  <div className="w-40 aspect-video rounded-[8px] bg-[#f2f2f2] animate-pulse shrink-0" />
+                  <div className="flex-1 space-y-2 py-0.5">
+                    <div className="h-3.5 w-full rounded bg-[#f2f2f2] animate-pulse" />
+                    <div className="h-3.5 w-3/4 rounded bg-[#f2f2f2] animate-pulse" />
+                    <div className="h-3 w-1/2 rounded bg-[#f2f2f2] animate-pulse" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : creatorVideos.length === 0 ? (
+            <p className="text-[13px] text-[#606060] py-4 px-3.5 rounded-[12px] bg-[#f8f8f8]">
+              No other videos from this creator yet.
+            </p>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {creatorVideos.map((item) => (
+                <CreatorVideoCard
+                  key={item.id}
+                  post={item}
+                  onSelect={onSelectPost}
+                />
+              ))}
+            </div>
+          )}
+        </aside>
+      </div>
     </section>
   );
 };
@@ -916,12 +908,16 @@ const CommentItem: React.FC<{ comment: Comment }> = ({ comment }) => {
   const timestampSource = comment.createdAt || comment.timestamp;
 
   return (
-    <div className="flex items-start gap-2 min-w-0">
-      <div className="w-7 h-7 rounded-full overflow-hidden shrink-0 bg-[#e5e5e5] ring-1 ring-black/8 flex items-center justify-center">
+    <div className="flex items-start gap-3 min-w-0">
+      <div className="w-8 h-8 rounded-full overflow-hidden shrink-0 bg-[#e5e5e5] ring-1 ring-black/8 flex items-center justify-center">
         {comment.author?.avatar && !avatarFailed ? (
           <img
             src={comment.author.avatar}
             alt={comment.author.username}
+            width={32}
+            height={32}
+            loading="lazy"
+            decoding="async"
             referrerPolicy="no-referrer"
             onError={() => setAvatarFailed(true)}
             className="w-full h-full object-cover"
@@ -934,8 +930,8 @@ const CommentItem: React.FC<{ comment: Comment }> = ({ comment }) => {
       </div>
 
       <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-1.5 min-w-0">
-          <span className="text-[12px] font-semibold text-[#0f0f0f] truncate">
+        <div className="flex items-baseline gap-2 min-w-0">
+          <span className="text-[13px] font-semibold text-[#0f0f0f] truncate">
             {comment.author?.username || 'User'}
           </span>
           <time
@@ -946,7 +942,7 @@ const CommentItem: React.FC<{ comment: Comment }> = ({ comment }) => {
             {formatRealTimestamp(timestampSource)}
           </time>
         </div>
-        <p className="mt-0.5 text-[13px] leading-snug text-[#0f0f0f]/90 whitespace-pre-line break-words">
+        <p className="mt-0.5 text-[14px] leading-snug text-[#0f0f0f]/90 whitespace-pre-line break-words">
           {comment.content}
         </p>
       </div>
@@ -969,33 +965,39 @@ const CreatorVideoCard: React.FC<CreatorVideoCardProps> = ({ post, onSelect }) =
     <button
       type="button"
       onClick={() => onSelect(post)}
-      className="group w-full text-left flex flex-col gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0f0f0f] rounded-[10px]"
+      className="group w-full text-left flex items-start gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0f0f0f] rounded-[8px]"
     >
-      <div className="relative aspect-video w-full rounded-[10px] overflow-hidden bg-[#f2f2f2] ring-1 ring-inset ring-black/5">
+      <div className="relative aspect-video w-40 shrink-0 rounded-[8px] overflow-hidden bg-[#f2f2f2] ring-1 ring-inset ring-black/5">
         {thumbnailSrc && !thumbFailed ? (
           <img
             src={thumbnailSrc}
             alt={post.title}
+            width={320}
+            height={180}
             loading="lazy"
+            decoding="async"
             referrerPolicy="no-referrer"
             onError={() => setThumbFailed(true)}
-            className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.025]"
+            className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
           />
         ) : (
           <div className="w-full h-full bg-[#1c1f26] flex items-center justify-center px-3 text-center">
-            <Film className="w-6 h-6 text-white/35" />
+            <Film className="w-5 h-5 text-white/35" />
           </div>
         )}
         {post.duration && post.duration.trim() && (
-          <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-[6px] bg-black/80 text-white text-[11px] font-medium leading-none tabular-nums">
+          <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-[5px] bg-black/80 text-white text-[11px] font-medium leading-none tabular-nums">
             {post.duration}
           </span>
         )}
       </div>
 
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1 py-0.5">
         <p className="text-[13px] font-semibold leading-snug text-[#0f0f0f] line-clamp-2 group-hover:text-black">
           {post.title}
+        </p>
+        <p className="mt-1 text-[12px] text-[#606060] truncate">
+          {post.author?.username || 'Creator'}
         </p>
         <p className="mt-0.5 text-[11px] text-[#606060] tabular-nums truncate">
           {formatCompactCount(viewsCount)} {viewsCount === 1 ? 'view' : 'views'}

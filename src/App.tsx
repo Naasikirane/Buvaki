@@ -208,7 +208,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-white text-[#0f0f0f] font-sans antialiased">
-      {route.page !== 'watch' && route.page !== 'profile' && (
+      {route.page !== 'profile' && (
         <Navbar
           viewMode={viewMode}
           setViewMode={(mode) => {
