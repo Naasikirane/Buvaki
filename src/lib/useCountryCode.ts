@@ -124,7 +124,17 @@ function getBrowserFallbackCountry(): string | null {
 
 let inFlightPromise: Promise<string | null> | null = null;
 
-async function fetchCountryCode(): Promise<string | null> {
+export function getCachedCountryCode(): string | null {
+  try {
+    return sanitizeCountryCode(sessionStorage.getItem(STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchCountryCode(): Promise<string | null> {
+  const cached = getCachedCountryCode();
+  if (cached) return cached;
   if (inFlightPromise) return inFlightPromise;
 
   inFlightPromise = (async () => {
@@ -142,21 +152,24 @@ async function fetchCountryCode(): Promise<string | null> {
   })();
 
   try {
-    return await inFlightPromise;
+    const code = await inFlightPromise;
+    if (code) {
+      try {
+        sessionStorage.setItem(STORAGE_KEY, code);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    return code;
   } finally {
     inFlightPromise = null;
   }
 }
 
 export function useCountryCode(): string | null {
-  const [countryCode, setCountryCode] = useState<string | null>(() => {
-    try {
-      const cached = sessionStorage.getItem(STORAGE_KEY);
-      return sanitizeCountryCode(cached);
-    } catch {
-      return null;
-    }
-  });
+  const [countryCode, setCountryCode] = useState<string | null>(() =>
+    getCachedCountryCode()
+  );
 
   useEffect(() => {
     let cancelled = false;

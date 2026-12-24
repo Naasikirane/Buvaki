@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   arrayRemove,
   arrayUnion,
@@ -38,12 +38,19 @@ import {
   OperationType,
 } from '../lib/firebase';
 import { deduplicatePosts } from '../lib/postUtils';
+import { getUserPrimaryLanguage, rankPosts } from '../lib/ranking';
 import {
   formatFullExactDateTime,
   formatRealTimestamp,
   getTimestampEpoch,
   parseTimestampToDate,
 } from '../lib/timeUtils';
+import { useCountryCode } from '../lib/useCountryCode';
+import {
+  getWatchHistory,
+  recordWatchHistory,
+  WatchHistoryEntry,
+} from '../lib/watchHistory';
 import { VideoPlayer } from './VideoPlayer';
 
 export type WatchRightTab = 'related' | 'comments';
@@ -106,6 +113,22 @@ function formatPublishDateTime(value: unknown): string {
   }
 }
 
+type WatchSidebarTab = 'all' | 'creator' | 'related' | 'for-you';
+
+let cachedCatalogPosts: Post[] | null = null;
+let cachedCatalogFetchedAt = 0;
+const CATALOG_CACHE_TTL_MS = 2 * 60_000;
+
+function isLongformPost(p: Post): boolean {
+  if (isMockOrTestPostId(p.id)) return false;
+  if (p.isShort || p.type === 'short') return false;
+  return Boolean(p.isLong || p.type === 'long' || p.type === 'video' || p.videoUrl);
+}
+
+function getPostEpoch(p: Post): number {
+  return p.createdAtEpoch || getTimestampEpoch(p.createdAt || p.timestamp);
+}
+
 export const WatchPage: React.FC<WatchPageProps> = ({
   postId,
   initialPost = null,
@@ -148,6 +171,17 @@ export const WatchPage: React.FC<WatchPageProps> = ({
 
   const [creatorVideos, setCreatorVideos] = useState<Post[]>([]);
   const [isLoadingCreatorVideos, setIsLoadingCreatorVideos] = useState(false);
+
+  const [catalogVideos, setCatalogVideos] = useState<Post[]>(() => cachedCatalogPosts || []);
+  const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(() => !cachedCatalogPosts);
+  const [sidebarTab, setSidebarTab] = useState<WatchSidebarTab>('all');
+  const [followingIds, setFollowingIds] = useState<string[]>([]);
+  const [savedPostIds, setSavedPostIds] = useState<string[]>([]);
+  const countryCode = useCountryCode();
+  const userLanguage = useMemo(() => getUserPrimaryLanguage(), []);
+  const [watchHistory, setWatchHistory] = useState<WatchHistoryEntry[]>(() =>
+    getWatchHistory()
+  );
 
   useEffect(() => {
     setVideoError(false);
@@ -261,6 +295,45 @@ export const WatchPage: React.FC<WatchPageProps> = ({
     };
   }, [publisherId, postId]);
 
+  // Load bounded video catalog once (cached briefly in memory for instant tab switching)
+  useEffect(() => {
+    let cancelled = false;
+    const isFresh =
+      cachedCatalogPosts && Date.now() - cachedCatalogFetchedAt < CATALOG_CACHE_TTL_MS;
+    if (isFresh) {
+      setCatalogVideos(cachedCatalogPosts!);
+      setIsLoadingCatalog(false);
+      return;
+    }
+
+    async function loadCatalog() {
+      setIsLoadingCatalog(true);
+      try {
+        const q = query(collection(db, 'posts'), limit(60));
+        const snap = await getDocs(q);
+        if (cancelled) return;
+        const list = deduplicatePosts(
+          snap.docs
+            .map((d) => ({ id: d.id, ...d.data() } as Post))
+            .filter(isLongformPost)
+        ).sort((a, b) => getPostEpoch(b) - getPostEpoch(a));
+        cachedCatalogPosts = list;
+        cachedCatalogFetchedAt = Date.now();
+        setCatalogVideos(list);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.LIST, 'posts');
+        if (!cancelled && !cachedCatalogPosts) setCatalogVideos([]);
+      } finally {
+        if (!cancelled) setIsLoadingCatalog(false);
+      }
+    }
+
+    loadCatalog();
+    return () => {
+      cancelled = true;
+    };
+  }, [postId]);
+
   // Load current user's love/follow/bookmark states
   useEffect(() => {
     let cancelled = false;
@@ -268,6 +341,8 @@ export const WatchPage: React.FC<WatchPageProps> = ({
       setIsLoved(false);
       setIsBookmarked(false);
       setIsFollowing(false);
+      setFollowingIds([]);
+      setSavedPostIds([]);
       return;
     }
 
@@ -284,9 +359,13 @@ export const WatchPage: React.FC<WatchPageProps> = ({
           const userData = userSnap.data() as User;
           const saved = Array.isArray(userData.savedPostIds) ? userData.savedPostIds : [];
           const following = Array.isArray(userData.followingIds) ? userData.followingIds : [];
+          setSavedPostIds(saved);
+          setFollowingIds(following);
           setIsBookmarked(saved.includes(postId));
           setIsFollowing(Boolean(publisherId && following.includes(publisherId)));
         } else {
+          setSavedPostIds([]);
+          setFollowingIds([]);
           setIsBookmarked(false);
           setIsFollowing(false);
         }
@@ -339,6 +418,30 @@ export const WatchPage: React.FC<WatchPageProps> = ({
       document.title = `${post.title} — Buvaki`;
     }
   }, [post?.title]);
+
+  useEffect(() => {
+    if (post && post.id && post.title) {
+      recordWatchHistory(post);
+      setWatchHistory(getWatchHistory());
+    }
+  }, [post?.id, post?.title]);
+
+  // Increment real viewsCount once per browser session per video
+  useEffect(() => {
+    if (!postId || !post || post.id !== postId) return;
+    const viewKey = `buvaki_viewed_${postId}`;
+    try {
+      if (sessionStorage.getItem(viewKey)) return;
+      sessionStorage.setItem(viewKey, '1');
+    } catch {
+      return;
+    }
+    updateDoc(doc(db, 'posts', postId), {
+      viewsCount: increment(1),
+    }).catch(() => {
+      // Non-blocking best-effort metric update
+    });
+  }, [postId, post?.id]);
 
   const handleToggleFollow = async () => {
     if (!publisherId) return;
@@ -863,41 +966,25 @@ export const WatchPage: React.FC<WatchPageProps> = ({
           </div>
         </div>
 
-        {/* Right Sidebar: More Videos from the Same Creator */}
-        <aside className="w-full lg:w-[360px] xl:w-[400px] shrink-0 space-y-3">
-          <h3 className="text-[14px] font-bold text-[#0f0f0f] truncate">
-            More from {publisherName}
-          </h3>
-
-          {isLoadingCreatorVideos ? (
-            <div className="space-y-3" aria-hidden="true">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <div key={i} className="flex gap-2.5">
-                  <div className="w-40 aspect-video rounded-[8px] bg-[#f2f2f2] animate-pulse shrink-0" />
-                  <div className="flex-1 space-y-2 py-0.5">
-                    <div className="h-3.5 w-full rounded bg-[#f2f2f2] animate-pulse" />
-                    <div className="h-3.5 w-3/4 rounded bg-[#f2f2f2] animate-pulse" />
-                    <div className="h-3 w-1/2 rounded bg-[#f2f2f2] animate-pulse" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : creatorVideos.length === 0 ? (
-            <p className="text-[13px] text-[#606060] py-4 px-3.5 rounded-[12px] bg-[#f8f8f8]">
-              No other videos from this creator yet.
-            </p>
-          ) : (
-            <div className="flex flex-col gap-3">
-              {creatorVideos.map((item) => (
-                <CreatorVideoCard
-                  key={item.id}
-                  post={item}
-                  onSelect={onSelectPost}
-                />
-              ))}
-            </div>
-          )}
-        </aside>
+        {/* Right Sidebar: 4 Filter Tabs — All, From [creator], Related, For you */}
+        <WatchSidebar
+          activeTab={sidebarTab}
+          onChangeTab={setSidebarTab}
+          publisherName={publisherName}
+          publisherId={publisherId}
+          currentPost={post}
+          currentPostId={postId}
+          catalogVideos={catalogVideos}
+          creatorVideos={creatorVideos}
+          followingIds={followingIds}
+          savedPostIds={savedPostIds}
+          userCountry={countryCode}
+          userLanguage={userLanguage}
+          watchHistory={watchHistory}
+          isLoadingCatalog={isLoadingCatalog}
+          isLoadingCreatorVideos={isLoadingCreatorVideos}
+          onSelectPost={onSelectPost}
+        />
       </div>
     </section>
   );
@@ -1013,3 +1100,166 @@ const CreatorVideoCard: React.FC<CreatorVideoCardProps> = ({ post, onSelect }) =
     </button>
   );
 };
+
+interface WatchSidebarProps {
+  activeTab: WatchSidebarTab;
+  onChangeTab: (tab: WatchSidebarTab) => void;
+  publisherName: string;
+  publisherId: string;
+  currentPost: Post | null;
+  currentPostId: string;
+  catalogVideos: Post[];
+  creatorVideos: Post[];
+  followingIds: string[];
+  savedPostIds: string[];
+  userCountry: string | null;
+  userLanguage: string | null;
+  watchHistory: WatchHistoryEntry[];
+  isLoadingCatalog: boolean;
+  isLoadingCreatorVideos: boolean;
+  onSelectPost: (post: Post) => void;
+}
+
+const WatchSidebar: React.FC<WatchSidebarProps> = ({
+  activeTab,
+  onChangeTab,
+  publisherName,
+  publisherId,
+  currentPost,
+  currentPostId,
+  catalogVideos,
+  creatorVideos,
+  followingIds,
+  savedPostIds,
+  userCountry,
+  userLanguage,
+  watchHistory,
+  isLoadingCatalog,
+  isLoadingCreatorVideos,
+  onSelectPost,
+}) => {
+  const displayedVideos = useMemo(() => {
+    const others = catalogVideos.filter((p) => p.id !== currentPostId);
+
+    if (activeTab === 'creator') {
+      if (creatorVideos.length > 0) return creatorVideos;
+      return others.filter((p) => (p.authorId || p.author?.id) === publisherId);
+    }
+
+    if (activeTab === 'all') {
+      return rankPosts(others, { mode: 'latest' });
+    }
+
+    if (activeTab === 'related') {
+      return rankPosts(others, {
+        mode: 'related',
+        currentPost,
+        userCountry,
+        userLanguage,
+        watchHistory,
+      });
+    }
+
+    // 'for-you': unified weighted ranking score with diversity pass
+    return rankPosts(others, {
+      mode: 'for-you',
+      userCountry,
+      userLanguage,
+      followingIds,
+      savedPostIds,
+      watchHistory,
+    });
+  }, [
+    activeTab,
+    catalogVideos,
+    creatorVideos,
+    currentPost,
+    currentPostId,
+    publisherId,
+    followingIds,
+    savedPostIds,
+    userCountry,
+    userLanguage,
+    watchHistory,
+  ]);
+
+  const isLoading = activeTab === 'creator' ? isLoadingCreatorVideos && isLoadingCatalog : isLoadingCatalog;
+
+  const tabs: Array<{ id: WatchSidebarTab; label: string }> = [
+    { id: 'all', label: 'All' },
+    { id: 'creator', label: `From ${publisherName}` },
+    { id: 'related', label: 'Related' },
+    { id: 'for-you', label: 'For you' },
+  ];
+
+  const emptyMessage =
+    activeTab === 'creator'
+      ? 'No other videos from this creator yet.'
+      : activeTab === 'related'
+      ? 'No related videos yet.'
+      : activeTab === 'for-you'
+      ? 'No recommendations yet.'
+      : 'No other videos yet.';
+
+  return (
+    <aside className="w-full lg:w-[360px] xl:w-[400px] shrink-0 space-y-3">
+      {/* 4 Filter Tabs */}
+      <div
+        role="tablist"
+        aria-label="Video recommendations"
+        className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5"
+      >
+        {tabs.map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => onChangeTab(tab.id)}
+              title={tab.label}
+              className={`h-8 px-3 rounded-[8px] text-[13px] font-medium whitespace-nowrap transition-colors shrink-0 max-w-[160px] truncate ${
+                isActive
+                  ? 'bg-[#0f0f0f] text-white'
+                  : 'bg-[#f2f2f2] hover:bg-[#e5e5e5] text-[#0f0f0f]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {isLoading ? (
+        <div className="space-y-3" aria-hidden="true">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="flex gap-2.5">
+              <div className="w-40 aspect-video rounded-[8px] bg-[#f2f2f2] animate-pulse shrink-0" />
+              <div className="flex-1 space-y-2 py-0.5">
+                <div className="h-3.5 w-full rounded bg-[#f2f2f2] animate-pulse" />
+                <div className="h-3.5 w-3/4 rounded bg-[#f2f2f2] animate-pulse" />
+                <div className="h-3 w-1/2 rounded bg-[#f2f2f2] animate-pulse" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : displayedVideos.length === 0 ? (
+        <p className="text-[13px] text-[#606060] py-4 px-3.5 rounded-[12px] bg-[#f8f8f8]">
+          {emptyMessage}
+        </p>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {displayedVideos.map((item) => (
+            <CreatorVideoCard
+              key={item.id}
+              post={item}
+              onSelect={onSelectPost}
+            />
+          ))}
+        </div>
+      )}
+    </aside>
+  );
+};
+

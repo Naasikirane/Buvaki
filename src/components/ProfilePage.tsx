@@ -12,6 +12,7 @@ import {
   ChevronLeft,
   Film,
   Heart,
+  History,
   Loader2,
   MoreVertical,
   Pencil,
@@ -34,6 +35,13 @@ import {
   formatRealTimestamp,
   getTimestampEpoch,
 } from '../lib/timeUtils';
+import {
+  clearWatchHistory,
+  getWatchHistory,
+  historyEntryToPost,
+  removeWatchHistoryItem,
+  WatchHistoryEntry,
+} from '../lib/watchHistory';
 
 interface ProfilePageProps {
   profileUserId?: string;
@@ -117,6 +125,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  const [showHistory, setShowHistory] = useState(false);
+  const [historyItems, setHistoryItems] = useState<WatchHistoryEntry[]>([]);
+
   const profile = isOwnProfile ? currentUser : fetchedProfile;
 
   const openDeleteModal = (post: Post) => {
@@ -189,6 +200,35 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       document.title = 'Profile — Buvaki';
     }
   }, [profile?.username]);
+
+  useEffect(() => {
+    if (!isOwnProfile) {
+      setShowHistory(false);
+    }
+  }, [isOwnProfile, targetUserId]);
+
+  useEffect(() => {
+    if (showHistory && isOwnProfile) {
+      setHistoryItems(getWatchHistory());
+    }
+  }, [showHistory, isOwnProfile]);
+
+  const handleToggleHistory = () => {
+    setShowHistory((prev) => {
+      const next = !prev;
+      if (next) setHistoryItems(getWatchHistory());
+      return next;
+    });
+  };
+
+  const handleRemoveHistoryItem = (postId: string) => {
+    setHistoryItems(removeWatchHistoryItem(postId));
+  };
+
+  const handleClearHistory = () => {
+    clearWatchHistory();
+    setHistoryItems([]);
+  };
 
   // Load target user profile when viewing someone else
   useEffect(() => {
@@ -385,75 +425,136 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           </div>
 
           {isOwnProfile && (
-            <button
-              type="button"
-              onClick={onEditProfile}
-              className="self-start sm:self-end sm:mb-1 h-9 px-4 rounded-[10px] border border-[#0f0f0f]/15 bg-white hover:bg-[#f2f2f2] text-[#0f0f0f] text-sm font-medium inline-flex items-center gap-2 transition-colors shrink-0"
-            >
-              <Pencil className="w-3.5 h-3.5" />
-              <span>Update profile</span>
-            </button>
+            <div className="flex items-center gap-2 self-start sm:self-end sm:mb-1 shrink-0">
+              <button
+                type="button"
+                onClick={handleToggleHistory}
+                aria-pressed={showHistory}
+                className={`h-9 px-4 rounded-[10px] border text-sm font-medium inline-flex items-center gap-2 transition-colors shrink-0 ${
+                  showHistory
+                    ? 'border-[#0f0f0f] bg-[#0f0f0f] text-white hover:bg-[#272727]'
+                    : 'border-[#0f0f0f]/15 bg-white hover:bg-[#f2f2f2] text-[#0f0f0f]'
+                }`}
+              >
+                <History className="w-3.5 h-3.5" />
+                <span>History</span>
+              </button>
+              <button
+                type="button"
+                onClick={onEditProfile}
+                className="h-9 px-4 rounded-[10px] border border-[#0f0f0f]/15 bg-white hover:bg-[#f2f2f2] text-[#0f0f0f] text-sm font-medium inline-flex items-center gap-2 transition-colors shrink-0"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>Update profile</span>
+              </button>
+            </div>
           )}
         </div>
 
-        {/* Uploaded Videos */}
-        <div className="pt-6">
-          <h2 className="text-sm font-semibold text-[#0f0f0f] mb-4">
-            Videos
-          </h2>
-
-          {loadError ? (
-            <p className="text-sm text-[#606060] py-8">{loadError}</p>
-          ) : isLoadingVideos ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-8">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <div key={i} className="space-y-2.5" aria-hidden="true">
-                  <div className="aspect-video w-full rounded-[10px] bg-[#f2f2f2] animate-pulse" />
-                  <div className="h-4 w-4/5 rounded bg-[#f2f2f2] animate-pulse" />
-                  <div className="h-3.5 w-2/5 rounded bg-[#f2f2f2] animate-pulse" />
-                </div>
-              ))}
-            </div>
-          ) : videos.length === 0 ? (
-            <div className="py-14 text-center max-w-sm mx-auto">
-              <div className="w-12 h-12 rounded-[10px] bg-[#f2f2f2] flex items-center justify-center mx-auto mb-3.5">
-                <Film className="w-6 h-6 text-[#ff235a]" />
-              </div>
-              <p className="text-sm font-semibold text-[#0f0f0f]">
-                No videos uploaded yet
-              </p>
-              {isOwnProfile && (
+        {/* Uploaded Videos or Watch History */}
+        {showHistory && isOwnProfile ? (
+          <div className="pt-6">
+            <div className="flex items-center justify-between gap-4 mb-4">
+              <h2 className="text-sm font-semibold text-[#0f0f0f]">
+                Watch history
+              </h2>
+              {historyItems.length > 0 && (
                 <button
                   type="button"
-                  onClick={onUploadVideo}
-                  className="mt-4 inline-flex items-center gap-1.5 h-9 px-4 rounded-[10px] bg-[#0f0f0f] hover:bg-[#272727] text-white text-sm font-medium transition-colors"
+                  onClick={handleClearHistory}
+                  className="h-8 px-3 rounded-[8px] border border-[#0f0f0f]/15 bg-white hover:bg-[#f2f2f2] text-[#0f0f0f] text-xs font-medium inline-flex items-center gap-1.5 transition-colors shrink-0"
                 >
-                  <Plus className="w-4 h-4" />
-                  <span>Upload video</span>
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Clear history</span>
                 </button>
               )}
             </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-8">
-              {videos.map((video, index) => (
-                <ProfileVideoCard
-                  key={video.id}
-                  post={video}
-                  isLcpCandidate={index === 0}
-                  isAboveFold={index < 4}
-                  canDelete={isOwnProfile}
-                  isMenuOpen={openMenuPostId === video.id}
-                  onToggleMenu={() =>
-                    setOpenMenuPostId((curr) => (curr === video.id ? null : video.id))
-                  }
-                  onCloseMenu={() => setOpenMenuPostId(null)}
-                  onRequestDelete={() => openDeleteModal(video)}
-                  onSelect={onSelectPost}
-                />
-              ))}
-            </div>
-          )}
-        </div>
+
+            {historyItems.length === 0 ? (
+              <div className="py-14 text-center max-w-sm mx-auto">
+                <div className="w-12 h-12 rounded-[10px] bg-[#f2f2f2] flex items-center justify-center mx-auto mb-3.5">
+                  <History className="w-6 h-6 text-[#ff235a]" />
+                </div>
+                <p className="text-sm font-semibold text-[#0f0f0f]">
+                  No watch history yet
+                </p>
+                <p className="mt-1 text-xs text-[#606060]">
+                  Videos you watch will appear here so you can jump back in anytime.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-8">
+                {historyItems.map((entry, index) => (
+                  <HistoryVideoCard
+                    key={entry.id}
+                    entry={entry}
+                    isAboveFold={index < 4}
+                    onSelect={() => onSelectPost(historyEntryToPost(entry))}
+                    onRemove={() => handleRemoveHistoryItem(entry.id)}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="pt-6">
+            <h2 className="text-sm font-semibold text-[#0f0f0f] mb-4">
+              Videos
+            </h2>
+
+            {loadError ? (
+              <p className="text-sm text-[#606060] py-8">{loadError}</p>
+            ) : isLoadingVideos ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-8">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div key={i} className="space-y-2.5" aria-hidden="true">
+                    <div className="aspect-video w-full rounded-[10px] bg-[#f2f2f2] animate-pulse" />
+                    <div className="h-4 w-4/5 rounded bg-[#f2f2f2] animate-pulse" />
+                    <div className="h-3.5 w-2/5 rounded bg-[#f2f2f2] animate-pulse" />
+                  </div>
+                ))}
+              </div>
+            ) : videos.length === 0 ? (
+              <div className="py-14 text-center max-w-sm mx-auto">
+                <div className="w-12 h-12 rounded-[10px] bg-[#f2f2f2] flex items-center justify-center mx-auto mb-3.5">
+                  <Film className="w-6 h-6 text-[#ff235a]" />
+                </div>
+                <p className="text-sm font-semibold text-[#0f0f0f]">
+                  No videos uploaded yet
+                </p>
+                {isOwnProfile && (
+                  <button
+                    type="button"
+                    onClick={onUploadVideo}
+                    className="mt-4 inline-flex items-center gap-1.5 h-9 px-4 rounded-[10px] bg-[#0f0f0f] hover:bg-[#272727] text-white text-sm font-medium transition-colors"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Upload video</span>
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-8">
+                {videos.map((video, index) => (
+                  <ProfileVideoCard
+                    key={video.id}
+                    post={video}
+                    isLcpCandidate={index === 0}
+                    isAboveFold={index < 4}
+                    canDelete={isOwnProfile}
+                    isMenuOpen={openMenuPostId === video.id}
+                    onToggleMenu={() =>
+                      setOpenMenuPostId((curr) => (curr === video.id ? null : video.id))
+                    }
+                    onCloseMenu={() => setOpenMenuPostId(null)}
+                    onRequestDelete={() => openDeleteModal(video)}
+                    onSelect={onSelectPost}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Permanent Delete Confirmation Modal */}
@@ -711,6 +812,105 @@ const ProfileVideoCard: React.FC<ProfileVideoCardProps> = ({
             )}
           </div>
         )}
+      </div>
+    </article>
+  );
+};
+
+interface HistoryVideoCardProps {
+  entry: WatchHistoryEntry;
+  isAboveFold?: boolean;
+  onSelect: () => void;
+  onRemove: () => void;
+}
+
+const HistoryVideoCard: React.FC<HistoryVideoCardProps> = ({
+  entry,
+  isAboveFold = false,
+  onSelect,
+  onRemove,
+}) => {
+  const [thumbFailed, setThumbFailed] = useState(false);
+  const watchedIso = new Date(entry.watchedAt).toISOString();
+
+  return (
+    <article className="group flex flex-col min-w-0 relative">
+      <button
+        type="button"
+        onClick={onSelect}
+        className="text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0f0f0f] focus-visible:ring-offset-2 rounded-[10px]"
+        aria-label={`Watch ${entry.title}`}
+      >
+        <div className="relative aspect-video w-full rounded-[10px] overflow-hidden bg-[#f2f2f2] ring-1 ring-inset ring-black/5">
+          {entry.imageUrl && !thumbFailed ? (
+            <img
+              src={entry.imageUrl}
+              alt={entry.title}
+              width={640}
+              height={360}
+              loading={isAboveFold ? 'eager' : 'lazy'}
+              decoding="async"
+              referrerPolicy="no-referrer"
+              onError={() => setThumbFailed(true)}
+              className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.025]"
+            />
+          ) : (
+            <div className="w-full h-full bg-[#1c1f26] flex items-center justify-center">
+              <Film className="w-7 h-7 text-white/40" />
+            </div>
+          )}
+
+          <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors duration-200 flex items-center justify-center">
+            <span className="w-10 h-10 rounded-[10px] bg-black/75 text-white flex items-center justify-center opacity-0 scale-95 group-hover:opacity-100 group-hover:scale-100 transition-all duration-200">
+              <Play className="w-4 h-4 fill-[#ff235a] text-[#ff235a] translate-x-0.5" />
+            </span>
+          </div>
+
+          {entry.duration && entry.duration.trim() && (
+            <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded-[6px] bg-black/80 text-white text-[12px] font-medium leading-none tabular-nums">
+              {entry.duration}
+            </span>
+          )}
+        </div>
+      </button>
+
+      <div className="mt-2.5 flex items-start justify-between gap-2 min-w-0">
+        <button
+          type="button"
+          onClick={onSelect}
+          className="flex-1 min-w-0 text-left focus:outline-none"
+        >
+          <h3 className="text-[14px] leading-[1.35] font-semibold text-[#0f0f0f] line-clamp-2 tracking-[-0.01em] group-hover:text-black">
+            {entry.title}
+          </h3>
+          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] leading-[1.3] text-[#606060] tabular-nums">
+            {entry.author?.username && (
+              <>
+                <span className="truncate max-w-[140px]">{entry.author.username}</span>
+                <span aria-hidden="true">·</span>
+              </>
+            )}
+            <time
+              dateTime={watchedIso}
+              title={formatFullExactDateTime(watchedIso)}
+            >
+              Watched {formatRealTimestamp(watchedIso)}
+            </time>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove();
+          }}
+          aria-label={`Remove ${entry.title} from watch history`}
+          title="Remove from history"
+          className="w-7 h-7 -mr-1 rounded-full flex items-center justify-center text-[#606060] hover:text-[#0f0f0f] hover:bg-[#f2f2f2] transition-colors shrink-0 focus:outline-none"
+        >
+          <X className="w-4 h-4" />
+        </button>
       </div>
     </article>
   );

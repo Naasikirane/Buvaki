@@ -1,6 +1,14 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { ViewMode, User, NotificationItem, SupportedLanguage } from '../types';
 import { useCountryCode } from '../lib/useCountryCode';
+import {
+  AggregatedSearchEntry,
+  buildSearchSuggestions,
+  fetchCommunitySearches,
+  getRecentSearches,
+  recordSearchQuery,
+  removeRecentSearch,
+} from '../lib/searchAggregation';
 import { 
   Search, 
   Plus, 
@@ -39,18 +47,6 @@ interface NavbarProps {
   theme?: string;
 }
 
-const SEARCH_SUGGESTIONS = [
-  { text: 'chinese recap', image: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=100&auto=format&fit=crop&q=80' },
-  { text: 'anime recap', image: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=100&auto=format&fit=crop&q=80' },
-  { text: 'chinese drama', image: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80' },
-  { text: 'pretty little baby song', image: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=100&auto=format&fit=crop&q=80' },
-  { text: "let's kiss forever", image: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=100&auto=format&fit=crop&q=80' },
-  { text: 'blue', image: 'https://images.unsplash.com/photo-1477959858617-67f30bc75b82?w=100&auto=format&fit=crop&q=80' },
-  { text: 'songs', image: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=100&auto=format&fit=crop&q=80' },
-  { text: 'startups', image: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?w=100&auto=format&fit=crop&q=80' },
-  { text: 'elon musk beef with chess game', image: 'https://images.unsplash.com/photo-1526304640581-d334cdbbf45e?w=100&auto=format&fit=crop&q=80' },
-  { text: 'elon musk beef with chase', image: 'https://images.unsplash.com/photo-1526304640581-d334cdbbf45e?w=100&auto=format&fit=crop&q=80' }
-];
 
 export const Navbar: React.FC<NavbarProps> = ({
   viewMode,
@@ -75,7 +71,14 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [draftQuery, setDraftQuery] = useState<string>(searchQuery || '');
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => getRecentSearches());
+  const [communitySearches, setCommunitySearches] = useState<AggregatedSearchEntry[]>([]);
   const searchBoxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setDraftQuery(searchQuery || '');
+  }, [searchQuery]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -85,6 +88,55 @@ export const Navbar: React.FC<NavbarProps> = ({
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  // Load cached/aggregated community search queries when user engages with search bar
+  useEffect(() => {
+    if (!isSearchFocused && !isSearchExpanded) return;
+    let cancelled = false;
+    setRecentSearches(getRecentSearches());
+    fetchCommunitySearches().then((items) => {
+      if (!cancelled) setCommunitySearches(items);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isSearchFocused, isSearchExpanded]);
+
+  const suggestions = useMemo(
+    () =>
+      buildSearchSuggestions({
+        input: draftQuery,
+        recentSearches,
+        communitySearches,
+        userCountry: countryCode,
+        maxItems: 8,
+      }),
+    [draftQuery, recentSearches, communitySearches, countryCode]
+  );
+
+  const handleSubmitSearch = useCallback(
+    (rawValue: string) => {
+      const cleaned = rawValue.trim();
+      setDraftQuery(cleaned);
+      setSearchQuery(cleaned);
+      setIsSearchFocused(false);
+      if (cleaned.length >= 2) {
+        recordSearchQuery(cleaned, countryCode).then((nextRecent) => {
+          setRecentSearches(nextRecent);
+        });
+      }
+    },
+    [setSearchQuery, countryCode]
+  );
+
+  const handleClearSearch = useCallback(() => {
+    setDraftQuery('');
+    setSearchQuery('');
+  }, [setSearchQuery]);
+
+  const handleRemoveRecent = useCallback((text: string) => {
+    setRecentSearches(removeRecentSearch(text));
   }, []);
 
   return (
@@ -199,17 +251,29 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}>
                 <input
                   type="text"
-                  value={searchQuery || ''}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  value={draftQuery}
+                  onChange={(e) => {
+                    setDraftQuery(e.target.value);
+                    setIsSearchFocused(true);
+                  }}
                   onFocus={() => setIsSearchFocused(true)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleSubmitSearch(draftQuery);
+                    } else if (e.key === 'Escape') {
+                      setIsSearchFocused(false);
+                    }
+                  }}
                   placeholder="Search"
                   className={`w-full bg-transparent text-sm focus:outline-none ${
                     theme === 'dark' ? 'text-white placeholder-[#aaaaaa]' : 'text-[#0f0f0f] placeholder-[#606060]'
                   }`}
                 />
-                {searchQuery && (
+                {draftQuery && (
                   <button
-                    onClick={() => setSearchQuery('')}
+                    type="button"
+                    onClick={handleClearSearch}
                     className="p-1 text-[#606060] hover:text-[#0f0f0f] transition-colors"
                     title="Clear search"
                   >
@@ -218,6 +282,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                 )}
               </div>
               <button
+                type="button"
+                onClick={() => handleSubmitSearch(draftQuery)}
                 className={`h-full px-6 border border-l-0 rounded-r-[10px] flex items-center justify-center transition-colors ${
                   theme === 'dark'
                     ? 'bg-[#222222] hover:bg-[#272727] border-white/20 text-white'
@@ -228,34 +294,44 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <Search className="w-5 h-5 stroke-[1.75]" />
               </button>
 
-              {/* YouTube Autocomplete / History Dropdown (Matching Longs_expectations.png) */}
-              {isSearchFocused && (
-                <div className="absolute top-11 left-0 w-full bg-white border border-[#0000001a] rounded-2xl shadow-2xl py-3 z-50 animate-in fade-in zoom-in-95 text-left select-none">
-                  {SEARCH_SUGGESTIONS
-                    .filter(s => !searchQuery || s.text.toLowerCase().includes(searchQuery.toLowerCase()))
-                    .map((item, idx) => (
-                      <div
-                        key={idx}
-                        onMouseDown={() => {
-                          setSearchQuery(item.text);
-                          setIsSearchFocused(false);
-                        }}
-                        className="flex items-center justify-between px-4 py-2 hover:bg-[#f2f2f2] cursor-pointer transition-colors group"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
+              {/* Real Recent + Aggregated Community Search Suggestions */}
+              {isSearchFocused && suggestions.length > 0 && (
+                <div className="absolute top-11 left-0 w-full bg-white border border-[#0000001a] rounded-2xl shadow-2xl py-2 z-50 text-left select-none">
+                  {suggestions.map((item) => (
+                    <div
+                      key={item.id}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handleSubmitSearch(item.text);
+                      }}
+                      className="flex items-center justify-between gap-2 px-4 py-2 hover:bg-[#f2f2f2] cursor-pointer transition-colors group"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        {item.source === 'recent' ? (
                           <Clock className="w-4 h-4 text-[#606060] shrink-0" />
-                          <span className="text-sm font-medium text-[#0f0f0f] truncate group-hover:text-black">
-                            {item.text}
-                          </span>
-                        </div>
-                        <img
-                          src={item.image}
-                          alt={item.text}
-                          className="w-8 h-6 rounded object-cover shrink-0 ml-3 ring-1 ring-black/5"
-                          referrerPolicy="no-referrer"
-                        />
+                        ) : (
+                          <Search className="w-4 h-4 text-[#606060] shrink-0" />
+                        )}
+                        <span className="text-sm font-medium text-[#0f0f0f] truncate group-hover:text-black">
+                          {item.text}
+                        </span>
                       </div>
-                    ))}
+                      {item.source === 'recent' && (
+                        <button
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            handleRemoveRecent(item.text);
+                          }}
+                          aria-label={`Remove ${item.text} from recent searches`}
+                          className="p-1 rounded-full text-[#888888] hover:text-[#0f0f0f] hover:bg-black/5 transition-colors shrink-0"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
@@ -287,14 +363,21 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <input
                     type="text"
                     autoFocus
-                    value={searchQuery || ''}
-                    onChange={(e) => setSearchQuery(e.target.value)}
+                    value={draftQuery}
+                    onChange={(e) => setDraftQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleSubmitSearch(draftQuery);
+                      }
+                    }}
                     placeholder="Search..."
                     className="w-full bg-transparent text-xs text-[#0f0f0f] placeholder-[#606060] focus:outline-none"
                   />
                   <button
+                    type="button"
                     onClick={() => {
-                      setSearchQuery('');
+                      handleClearSearch();
                       setIsSearchExpanded(false);
                     }}
                     className="text-[#606060] hover:text-[#0f0f0f] p-0.5 rounded-[10px] hover:bg-black/5 transition-colors"

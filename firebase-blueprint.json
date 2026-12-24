@@ -15,6 +15,10 @@
         "badges": { "type": "array", "items": { "type": "string" } },
         "joinedDate": { "type": "string" },
         "status": { "type": "string" },
+        "country": { "type": "string" },
+        "preferredLanguage": { "type": "string" },
+        "followingIds": { "type": "array", "items": { "type": "string" } },
+        "savedPostIds": { "type": "array", "items": { "type": "string" } },
         "createdAt": { "type": "string" }
       },
       "required": ["id", "username", "handle"]
@@ -62,7 +66,14 @@
         "timestamp": { "type": "string" },
         "createdAt": { "type": "string" },
         "isPinned": { "type": "boolean" },
-        "tags": { "type": "array", "items": { "type": "string" } }
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "viewsCount": { "type": "number" },
+        "bookmarkCount": { "type": "number" },
+        "downloadCount": { "type": "number" },
+        "shareCount": { "type": "number" },
+        "country": { "type": "string" },
+        "language": { "type": "string" },
+        "category": { "type": "string" }
       },
       "required": ["subBuvakiId", "authorId", "title", "content"]
     },
@@ -123,6 +134,20 @@
         "createdAt": { "type": "string" }
       },
       "required": ["channelId", "authorId", "content"]
+    },
+    "searchQueries": {
+      "title": "Aggregated Search Query",
+      "description": "Anonymized aggregated search phrases used for autocomplete suggestions",
+      "type": "object",
+      "properties": {
+        "query": { "type": "string", "maxLength": 80 },
+        "normalized": { "type": "string", "maxLength": 80 },
+        "terms": { "type": "array", "items": { "type": "string" } },
+        "count": { "type": "number" },
+        "lastSearchedAt": { "type": "number" },
+        "country": { "type": "string", "maxLength": 2 }
+      },
+      "required": ["query", "normalized", "terms", "count", "lastSearchedAt"]
     }
   },
   "securityRules": [

@@ -61,5 +61,37 @@ service cloud.firestore {
       allow create: if isAuthenticated() || true;
       allow update, delete: if false;
     }
+
+    // SEARCH QUERIES AGGREGATION COLLECTION
+    function isValidSearchQueryId(queryId) {
+      return queryId is string
+        && queryId.size() >= 2
+        && queryId.size() <= 80
+        && queryId.matches('^[a-z0-9_]+$');
+    }
+
+    function isValidSearchQueryData(data) {
+      return data.keys().hasAll(['query', 'normalized', 'count', 'lastSearchedAt', 'terms'])
+        && data.keys().hasOnly(['query', 'normalized', 'count', 'lastSearchedAt', 'terms', 'country'])
+        && data.query is string && data.query.size() >= 2 && data.query.size() <= 80
+        && data.normalized is string && data.normalized.size() >= 2 && data.normalized.size() <= 80
+        && data.count is int && data.count >= 1
+        && data.lastSearchedAt is int && data.lastSearchedAt > 0
+        && data.terms is list && data.terms.size() >= 1 && data.terms.size() <= 12
+        && (!('country' in data) || (data.country is string && data.country.size() == 2 && data.country.matches('^[A-Z]{2}$')));
+    }
+
+    match /searchQueries/{queryId} {
+      allow read: if true;
+      allow create: if isValidSearchQueryId(queryId)
+        && isValidSearchQueryData(request.resource.data)
+        && request.resource.data.count == 1;
+      allow update: if isValidSearchQueryId(queryId)
+        && isValidSearchQueryData(request.resource.data)
+        && request.resource.data.normalized == resource.data.normalized
+        && request.resource.data.count == resource.data.count + 1
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['count', 'lastSearchedAt', 'query', 'country', 'terms']);
+      allow delete: if false;
+    }
   }
 }

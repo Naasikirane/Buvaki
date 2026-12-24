@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   collection,
+  doc,
+  getDoc,
   limit,
   onSnapshot,
   query,
 } from 'firebase/firestore';
 import { Film, Heart, Play, RefreshCw } from 'lucide-react';
-import { Post } from '../types';
+import { Post, User } from '../types';
 import {
   db,
   handleFirestoreError,
@@ -15,13 +17,17 @@ import {
   OperationType,
 } from '../lib/firebase';
 import { deduplicatePosts } from '../lib/postUtils';
+import { getUserPrimaryLanguage, rankPosts, RankingMode } from '../lib/ranking';
 import {
   formatFullExactDateTime,
   formatRealTimestamp,
   getTimestampEpoch,
 } from '../lib/timeUtils';
+import { useCountryCode } from '../lib/useCountryCode';
+import { getWatchHistory, WatchHistoryEntry } from '../lib/watchHistory';
 
 interface HomeGridProps {
+  currentUser?: User | null;
   searchQuery: string;
   onClearSearch: () => void;
   onSelectPost: (post: Post) => void;
@@ -249,6 +255,16 @@ function writeCachedHomePosts(posts: Post[]): void {
         duration: p.duration,
         viewsCount: p.viewsCount,
         score: p.score,
+        commentCount: p.commentCount,
+        bookmarkCount: p.bookmarkCount,
+        downloadCount: p.downloadCount,
+        shareCount: p.shareCount,
+        subBuvakiId: p.subBuvakiId,
+        subBuvakiName: p.subBuvakiName,
+        tags: Array.isArray(p.tags) ? p.tags.slice(0, 12) : [],
+        country: p.country,
+        language: p.language,
+        category: p.category,
         createdAt: p.createdAt,
         createdAtEpoch: p.createdAtEpoch,
         timestamp: p.timestamp,
@@ -272,6 +288,7 @@ function writeCachedHomePosts(posts: Post[]): void {
 }
 
 export const HomeGrid: React.FC<HomeGridProps> = ({
+  currentUser = null,
   searchQuery,
   onClearSearch,
   onSelectPost,
@@ -280,6 +297,50 @@ export const HomeGrid: React.FC<HomeGridProps> = ({
   const [isLoading, setIsLoading] = useState<boolean>(() => readCachedHomePosts().length === 0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retryToken, setRetryToken] = useState(0);
+
+  const countryCode = useCountryCode();
+  const userLanguage = useMemo(() => getUserPrimaryLanguage(), []);
+  const [feedMode, setFeedMode] = useState<Exclude<RankingMode, 'related'>>('for-you');
+  const [watchHistory, setWatchHistory] = useState<WatchHistoryEntry[]>(() =>
+    getWatchHistory()
+  );
+  const [followingIds, setFollowingIds] = useState<string[]>(() =>
+    Array.isArray(currentUser?.followingIds) ? currentUser!.followingIds : []
+  );
+  const [savedPostIds, setSavedPostIds] = useState<string[]>(() =>
+    Array.isArray(currentUser?.savedPostIds) ? currentUser!.savedPostIds : []
+  );
+
+  // Keep watch history fresh when user returns to the home tab/page
+  useEffect(() => {
+    setWatchHistory(getWatchHistory());
+    const handleFocus = () => setWatchHistory(getWatchHistory());
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+  }, []);
+
+  // Load latest follows/bookmarks once per signed-in user for accurate ranking
+  useEffect(() => {
+    let cancelled = false;
+    if (!currentUser?.id) {
+      setFollowingIds([]);
+      setSavedPostIds([]);
+      return;
+    }
+    getDoc(doc(db, 'users', currentUser.id))
+      .then((snap) => {
+        if (cancelled || !snap.exists()) return;
+        const data = snap.data() as User;
+        setFollowingIds(Array.isArray(data.followingIds) ? data.followingIds : []);
+        setSavedPostIds(Array.isArray(data.savedPostIds) ? data.savedPostIds : []);
+      })
+      .catch((err) => {
+        handleFirestoreError(err, OperationType.GET, `users/${currentUser.id}`);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser?.id]);
 
   // Subscribe to bounded posts stream for real-time Home grid updates
   useEffect(() => {
@@ -343,12 +404,15 @@ export const HomeGrid: React.FC<HomeGridProps> = ({
       return true;
     });
 
-    return [...list].sort((a, b) => {
-      const timeA = a.createdAtEpoch || getTimestampEpoch(a.createdAt || a.timestamp);
-      const timeB = b.createdAtEpoch || getTimestampEpoch(b.createdAt || b.timestamp);
-      return timeB - timeA;
+    return rankPosts(list, {
+      mode: queryLower ? 'latest' : feedMode,
+      userCountry: countryCode,
+      userLanguage,
+      followingIds,
+      savedPostIds,
+      watchHistory,
     });
-  }, [posts, searchQuery]);
+  }, [posts, searchQuery, feedMode, countryCode, userLanguage, followingIds, savedPostIds, watchHistory]);
 
   const hasActiveFilter = searchQuery.trim().length > 0;
   const lcpThumbUrl =
@@ -376,7 +440,42 @@ export const HomeGrid: React.FC<HomeGridProps> = ({
   return (
     <section className="w-full pt-14 bg-white min-h-screen">
       {/* Main Longs Grid Container */}
-      <div className="w-full max-w-[1920px] mx-auto px-4 sm:px-5 lg:px-6 pt-5 pb-12">
+      <div className="w-full max-w-[1920px] mx-auto px-4 sm:px-5 lg:px-6 pt-4 pb-12">
+        {/* Feed Ranking Tabs (hidden while actively searching) */}
+        {searchQuery.trim().length === 0 && (
+          <div
+            role="tablist"
+            aria-label="Feed ranking"
+            className="mb-5 flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5"
+          >
+            {(
+              [
+                { id: 'for-you', label: 'For you' },
+                { id: 'latest', label: 'Latest' },
+                ...(countryCode ? [{ id: 'local' as const, label: 'Near You' }] : []),
+              ] as Array<{ id: Exclude<RankingMode, 'related'>; label: string }>
+            ).map((tab) => {
+              const isActive = feedMode === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setFeedMode(tab.id)}
+                  className={`h-8 px-3 rounded-[8px] text-[13px] font-medium whitespace-nowrap transition-colors shrink-0 ${
+                    isActive
+                      ? 'bg-[#0f0f0f] text-white'
+                      : 'bg-[#f2f2f2] hover:bg-[#e5e5e5] text-[#0f0f0f]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {/* Search Feedback Line */}
         {searchQuery.trim().length > 0 && !isLoading && !loadError && (
           <div className="mb-5 flex items-center justify-between gap-3 text-sm text-[#606060]">

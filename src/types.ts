@@ -76,6 +76,8 @@ export interface User {
   followersCount?: number;
   followingIds?: string[];
   savedPostIds?: string[];
+  country?: string;
+  preferredLanguage?: string;
 }
 
 export interface PollOption {
@@ -138,6 +140,9 @@ export interface Post {
   isSaved?: boolean;
   isSubscribed?: boolean;
   tags: string[];
+  country?: string;
+  language?: string;
+  category?: string;
 }
 
 export interface SubBuvaki {

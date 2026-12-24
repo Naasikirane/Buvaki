@@ -19,6 +19,8 @@ import {
   claimMediaOwnership,
   uploadMediaFile,
 } from '../lib/videoUploadService';
+import { fetchCountryCode } from '../lib/useCountryCode';
+import { getUserPrimaryLanguage } from '../lib/ranking';
 
 interface CreatePageProps {
   currentUser: User | null;
@@ -414,6 +416,9 @@ export const CreatePage: React.FC<CreatePageProps> = ({
       const title = deriveTitle(cleanDescription, videoFile.name);
       const postId = `post_${Date.now()}`;
 
+      const detectedCountry = (await fetchCountryCode()) || currentUser.country || undefined;
+      const detectedLanguage = getUserPrimaryLanguage() || currentUser.preferredLanguage || undefined;
+
       let createdPost: Post;
       try {
         createdPost = await dbCreatePost({
@@ -433,6 +438,8 @@ export const CreatePage: React.FC<CreatePageProps> = ({
           duration: videoDuration || undefined,
           viewsCount: 0,
           tags: finalTags,
+          country: detectedCountry,
+          language: detectedLanguage,
         });
       } catch (fsErr) {
         handleFirestoreError(fsErr, OperationType.CREATE, `posts/${postId}`);

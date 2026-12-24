@@ -276,6 +276,7 @@ export default function App() {
           </Suspense>
         ) : (
           <HomeGrid
+            currentUser={currentUser}
             searchQuery={searchQuery}
             onClearSearch={() => setSearchQuery('')}
             onSelectPost={(post) =>
