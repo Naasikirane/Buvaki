@@ -22,7 +22,12 @@ const NotificationsModal = lazy(() =>
 const LegalPage = lazy(() =>
   import('./components/LegalPage').then((m) => ({ default: m.LegalPage }))
 );
+const DownloadsPage = lazy(() =>
+  import('./components/DownloadsPage').then((m) => ({ default: m.DownloadsPage }))
+);
 import type { LegalPageType } from './components/LegalPage';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { verifyOnlineAndRenew } from './lib/offlineDownloads';
 import {
   Post,
   User,
@@ -48,11 +53,13 @@ type AppRoute =
   | { page: 'create' }
   | { page: 'watch'; postId: string }
   | { page: 'profile'; userId?: string }
+  | { page: 'downloads' }
   | { page: 'legal'; doc: LegalPageType };
 
 function getRouteFromPath(pathname: string): AppRoute {
   if (pathname === '/create') return { page: 'create' };
   if (pathname === '/profile') return { page: 'profile' };
+  if (pathname === '/downloads') return { page: 'downloads' };
   if (pathname === '/about') return { page: 'legal', doc: 'about' };
   if (pathname === '/contact') return { page: 'legal', doc: 'contact' };
   if (pathname === '/privacy') return { page: 'legal', doc: 'privacy' };
@@ -141,6 +148,8 @@ export default function App() {
         : '/profile';
     } else if (nextRoute.page === 'watch') {
       targetPath = `/watch/${encodeURIComponent(nextRoute.postId)}`;
+    } else if (nextRoute.page === 'downloads') {
+      targetPath = '/downloads';
     } else if (nextRoute.page === 'legal') {
       targetPath = `/${nextRoute.doc}`;
     }
@@ -170,6 +179,18 @@ export default function App() {
       }
     });
     return unsub;
+  }, []);
+
+  // Verify real connectivity and renew the 29-day offline playback lease on launch and reconnect
+  useEffect(() => {
+    verifyOnlineAndRenew();
+    const handleOnline = () => {
+      verifyOnlineAndRenew();
+    };
+    window.addEventListener('online', handleOnline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+    };
   }, []);
 
   useEffect(() => {
@@ -244,6 +265,7 @@ export default function App() {
           onOpenCreatePost={() => navigateTo({ page: 'create' })}
           onOpenNotifications={() => setIsNotificationsOpen(true)}
           onOpenProfile={() => navigateTo({ page: 'profile' })}
+          onOpenDownloads={() => navigateTo({ page: 'downloads' })}
           onOpenAuth={handleSignIn}
           onSignOut={handleSignOut}
           onLogoClick={() => navigateTo({ page: 'home' })}
@@ -275,7 +297,17 @@ export default function App() {
               onOpenProfile={(userId) =>
                 navigateTo({ page: 'profile', userId })
               }
+              onOpenDownloads={() => navigateTo({ page: 'downloads' })}
               onSignIn={handleSignIn}
+            />
+          </Suspense>
+        ) : route.page === 'downloads' ? (
+          <Suspense fallback={<div className="min-h-screen pt-14 bg-white" />}>
+            <DownloadsPage
+              onBack={() => navigateTo({ page: 'home' })}
+              onSelectPost={(post) =>
+                navigateTo({ page: 'watch', postId: post.id }, post)
+              }
             />
           </Suspense>
         ) : route.page === 'watch' ? (
@@ -293,6 +325,7 @@ export default function App() {
               onOpenProfile={(userId) =>
                 navigateTo({ page: 'profile', userId })
               }
+              onOpenDownloads={() => navigateTo({ page: 'downloads' })}
               onSignIn={handleSignIn}
               isSigningIn={isSigningIn}
             />
@@ -314,6 +347,7 @@ export default function App() {
               navigateTo({ page: 'watch', postId: post.id }, post)
             }
             onOpenLegal={(doc) => navigateTo({ page: 'legal', doc })}
+            onOpenDownloads={() => navigateTo({ page: 'downloads' })}
           />
         )}
       </main>
@@ -360,6 +394,7 @@ export default function App() {
           />
         </Suspense>
       )}
+      <OfflineIndicator onOpenDownloads={() => navigateTo({ page: 'downloads' })} />
       <TooltipLayer />
     </div>
   );

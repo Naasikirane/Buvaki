@@ -553,6 +553,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       onMouseLeave={() => {
         if (!openMenu && isPlaying) setIsControlsVisible(false);
       }}
+      onContextMenu={(e) => e.preventDefault()}
       className="relative w-full h-full bg-black rounded-none overflow-hidden select-none flex items-center justify-center"
     >
       <video
@@ -562,6 +563,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         poster={poster || undefined}
         autoPlay={autoPlay}
         playsInline
+        controlsList="nodownload"
+        onContextMenu={(e) => e.preventDefault()}
         onClick={togglePlayPause}
         onDoubleClick={toggleFullscreen}
         onPlay={() => {

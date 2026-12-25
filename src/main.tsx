@@ -1,7 +1,12 @@
 import React, { Component, ReactNode, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
+
+if (typeof window !== 'undefined') {
+  registerSW({ immediate: true });
+}
 
 // Gracefully handle benign Firebase Auth popup cancellations and assertions in sandboxed iframe environments
 if (typeof window !== 'undefined') {

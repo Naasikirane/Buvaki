@@ -25,8 +25,10 @@ import {
   Menu,
   Mic,
   Clock,
+  HardDriveDownload,
   User as UserIcon
 } from 'lucide-react';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface NavbarProps {
   viewMode: ViewMode;
@@ -38,6 +40,7 @@ interface NavbarProps {
   onOpenCreatePost: () => void;
   onOpenNotifications: () => void;
   onOpenProfile: () => void;
+  onOpenDownloads?: () => void;
   onOpenAuth: () => void;
   onSignOut?: () => void;
   notifications: NotificationItem[];
@@ -59,6 +62,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenCreatePost,
   onOpenNotifications,
   onOpenProfile,
+  onOpenDownloads,
   onOpenAuth,
   onSignOut,
   notifications,
@@ -689,6 +693,22 @@ export const Navbar: React.FC<NavbarProps> = ({
                         </span>
                       </button>
                     )}
+
+                    {onOpenDownloads && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onOpenDownloads();
+                          setIsMenuOpen(false);
+                        }}
+                        className="w-full px-4 py-2.5 text-left text-xs font-medium text-slate-700 hover:bg-slate-100 flex items-center gap-2.5"
+                      >
+                        <HardDriveDownload className="w-4 h-4 text-slate-400" />
+                        <span>Downloads</span>
+                      </button>
+                    )}
+
+                    <PWAInstallButton onInstalledOrAction={() => setIsMenuOpen(false)} />
 
                     <button
                       onClick={() => {

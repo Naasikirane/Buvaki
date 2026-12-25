@@ -17,6 +17,7 @@ import {
   Bookmark,
   ChevronLeft,
   Film,
+  HardDriveDownload,
   Heart,
   History,
   Loader2,
@@ -61,6 +62,7 @@ interface ProfilePageProps {
   onUploadVideo: () => void;
   onSelectPost: (post: Post) => void;
   onOpenProfile?: (userId: string) => void;
+  onOpenDownloads?: () => void;
   onSignIn?: () => Promise<void>;
 }
 
@@ -114,6 +116,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   onUploadVideo,
   onSelectPost,
   onOpenProfile,
+  onOpenDownloads,
   onSignIn,
 }) => {
   const targetUserId = profileUserId || currentUser?.id || '';
@@ -652,6 +655,16 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 <History className="w-3.5 h-3.5" />
                 <span>History</span>
               </button>
+              {onOpenDownloads && (
+                <button
+                  type="button"
+                  onClick={onOpenDownloads}
+                  className="h-9 px-4 rounded-[10px] border border-[#0f0f0f]/15 bg-white hover:bg-[#f2f2f2] text-[#0f0f0f] text-sm font-medium inline-flex items-center gap-2 transition-colors shrink-0"
+                >
+                  <HardDriveDownload className="w-3.5 h-3.5" />
+                  <span>Downloads</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onEditProfile}

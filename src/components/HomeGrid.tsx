@@ -7,7 +7,8 @@ import {
   onSnapshot,
   query,
 } from 'firebase/firestore';
-import { Film, Heart, Play, RefreshCw } from 'lucide-react';
+import { Film, HardDriveDownload, Heart, Play, RefreshCw } from 'lucide-react';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { Post, User } from '../types';
 import {
   db,
@@ -32,6 +33,7 @@ interface HomeGridProps {
   onClearSearch: () => void;
   onSelectPost: (post: Post) => void;
   onOpenLegal?: (page: 'about' | 'contact' | 'privacy' | 'terms') => void;
+  onOpenDownloads?: () => void;
 }
 
 function formatCompactCount(count: number): string {
@@ -297,7 +299,9 @@ export const HomeGrid: React.FC<HomeGridProps> = ({
   onClearSearch,
   onSelectPost,
   onOpenLegal,
+  onOpenDownloads,
 }) => {
+  const isOnline = useOnlineStatus();
   const [posts, setPosts] = useState<Post[]>(() => readCachedHomePosts());
   const [isLoading, setIsLoading] = useState<boolean>(() => readCachedHomePosts().length === 0);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -502,15 +506,34 @@ export const HomeGrid: React.FC<HomeGridProps> = ({
         {/* Error State */}
         {loadError && !isLoading && (
           <div className="my-12 max-w-md mx-auto text-center">
-            <p className="text-base font-semibold text-[#0f0f0f]">{loadError}</p>
-            <button
-              type="button"
-              onClick={() => setRetryToken((t) => t + 1)}
-              className="mt-4 inline-flex items-center gap-2 h-9 px-4 rounded-[10px] bg-[#0f0f0f] text-white text-sm font-medium hover:bg-[#272727] transition-colors"
-            >
-              <RefreshCw className="w-4 h-4" />
-              <span>Retry</span>
-            </button>
+            <p className="text-base font-semibold text-[#0f0f0f]">
+              {!isOnline ? 'You’re offline' : loadError}
+            </p>
+            <p className="mt-1 text-xs text-[#606060]">
+              {!isOnline
+                ? 'Open Downloads to watch videos saved on this browser.'
+                : 'Check your connection and try again.'}
+            </p>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              {onOpenDownloads && (
+                <button
+                  type="button"
+                  onClick={onOpenDownloads}
+                  className="inline-flex items-center gap-2 h-9 px-4 rounded-[10px] bg-[#0f0f0f] text-white text-sm font-medium hover:bg-[#272727] transition-colors"
+                >
+                  <HardDriveDownload className="w-4 h-4" />
+                  <span>Open Downloads</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setRetryToken((t) => t + 1)}
+                className="inline-flex items-center gap-2 h-9 px-4 rounded-[10px] bg-[#f2f2f2] text-[#0f0f0f] text-sm font-medium hover:bg-[#e5e5e5] transition-colors"
+              >
+                <RefreshCw className="w-4 h-4" />
+                <span>Retry</span>
+              </button>
+            </div>
           </div>
         )}
 

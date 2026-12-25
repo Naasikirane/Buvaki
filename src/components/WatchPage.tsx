@@ -22,11 +22,14 @@ import {
   Film,
   Heart,
   Loader2,
+  Lock,
   LogIn,
   Plus,
+  RefreshCw,
   Send,
   Share2,
   MessageCircle,
+  WifiOff,
 } from 'lucide-react';
 import { Comment, Post, User } from '../types';
 import {
@@ -56,6 +59,19 @@ import {
   recordWatchHistory,
   WatchHistoryEntry,
 } from '../lib/watchHistory';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import {
+  getDownloadLeaseStatus,
+  getOfflineDownloadMeta,
+  getOfflineVideoBlob,
+  OFFLINE_DOWNLOADS_EVENT,
+  OFFLINE_LEASE_DAYS,
+  OfflineDownloadMeta,
+  offlineMetaToPost,
+  removeOfflineDownload,
+  saveOfflineVideo,
+  verifyOnlineAndRenew,
+} from '../lib/offlineDownloads';
 import { VideoPlayer } from './VideoPlayer';
 
 export type WatchRightTab = 'related' | 'comments';
@@ -69,6 +85,7 @@ interface WatchPageProps {
   onBack: () => void;
   onSelectPost: (post: Post) => void;
   onOpenProfile?: (userId: string) => void;
+  onOpenDownloads?: () => void;
   onSignIn: () => Promise<void>;
   isSigningIn?: boolean;
 }
@@ -143,9 +160,11 @@ export const WatchPage: React.FC<WatchPageProps> = ({
   onBack,
   onSelectPost,
   onOpenProfile,
+  onOpenDownloads,
   onSignIn,
   isSigningIn = false,
 }) => {
+  const isOnline = useOnlineStatus();
   const [post, setPost] = useState<Post | null>(
     initialPost && initialPost.id === postId ? initialPost : null
   );
@@ -191,12 +210,88 @@ export const WatchPage: React.FC<WatchPageProps> = ({
     getWatchHistory()
   );
 
+  // In-browser offline download state (29-day online check-in lease)
+  const [offlineMeta, setOfflineMeta] = useState<OfflineDownloadMeta | null>(null);
+  const [offlineBlobUrl, setOfflineBlobUrl] = useState<string | null>(null);
+  const [offlineThumbUrl, setOfflineThumbUrl] = useState<string | null>(null);
+  const [isDownloadingOffline, setIsDownloadingOffline] = useState(false);
+  const [downloadPercent, setDownloadPercent] = useState<number | null>(null);
+  const [downloadNotice, setDownloadNotice] = useState<{
+    text: string;
+    tone: 'neutral' | 'error';
+  } | null>(null);
+  const [isRenewingLease, setIsRenewingLease] = useState(false);
+  const downloadAbortRef = useRef<AbortController | null>(null);
+
   useEffect(() => {
     setVideoError(false);
     setPublisherAvatarFailed(false);
     setCopiedShare(false);
     setIsDescExpanded(false);
     setCommentError(null);
+    setDownloadNotice(null);
+    setDownloadPercent(null);
+    if (downloadAbortRef.current) {
+      downloadAbortRef.current.abort();
+      downloadAbortRef.current = null;
+    }
+    setIsDownloadingOffline(false);
+  }, [postId]);
+
+  // Load any saved offline copy for this video from IndexedDB
+  useEffect(() => {
+    let cancelled = false;
+    let activeVideoUrl: string | null = null;
+    let activeThumbUrl: string | null = null;
+
+    async function loadOfflineCopy() {
+      const meta = await getOfflineDownloadMeta(postId);
+      if (cancelled) return;
+      setOfflineMeta(meta);
+
+      if (!meta) {
+        setOfflineBlobUrl(null);
+        setOfflineThumbUrl(null);
+        return;
+      }
+
+      // If we are offline (or post isn't loaded yet), immediately populate metadata so playback works offline
+      setPost((prev) => prev || offlineMetaToPost(meta));
+      setPostNotFound(false);
+      setIsLoadingPost(false);
+
+      if (meta.thumbnailBlob) {
+        activeThumbUrl = URL.createObjectURL(meta.thumbnailBlob);
+        setOfflineThumbUrl(activeThumbUrl);
+      } else {
+        setOfflineThumbUrl(null);
+      }
+
+      const blob = await getOfflineVideoBlob(postId);
+      if (cancelled) return;
+      if (blob) {
+        activeVideoUrl = URL.createObjectURL(blob);
+        setOfflineBlobUrl(activeVideoUrl);
+      } else {
+        setOfflineBlobUrl(null);
+      }
+    }
+
+    loadOfflineCopy();
+
+    const handleDownloadsChanged = () => {
+      getOfflineDownloadMeta(postId).then((meta) => {
+        if (!cancelled) setOfflineMeta(meta);
+      });
+    };
+    window.addEventListener(OFFLINE_DOWNLOADS_EVENT, handleDownloadsChanged);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener(OFFLINE_DOWNLOADS_EVENT, handleDownloadsChanged);
+      if (activeVideoUrl) URL.revokeObjectURL(activeVideoUrl);
+      if (activeThumbUrl) URL.revokeObjectURL(activeThumbUrl);
+    };
   }, [postId]);
 
   // Live subscription to the post document
@@ -212,8 +307,8 @@ export const WatchPage: React.FC<WatchPageProps> = ({
       postRef,
       (snap) => {
         if (!snap.exists()) {
-          setPost(null);
-          setPostNotFound(true);
+          setPost((prev) => prev && offlineMeta?.id === postId ? prev : null);
+          setPostNotFound(offlineMeta?.id !== postId);
         } else {
           setPost({ id: snap.id, ...snap.data() } as Post);
           setPostNotFound(false);
@@ -227,7 +322,7 @@ export const WatchPage: React.FC<WatchPageProps> = ({
     );
 
     return unsubscribe;
-  }, [postId]);
+  }, [postId, offlineMeta?.id]);
 
   const publisherId = post?.authorId || post?.author?.id || '';
 
@@ -566,21 +661,113 @@ export const WatchPage: React.FC<WatchPageProps> = ({
   };
 
   const handleDownload = async () => {
-    if (!post || !isPlayableUrl(post.videoUrl)) return;
-    try {
-      const link = document.createElement('a');
-      link.href = post.videoUrl!;
-      link.download = `${(post.title || 'video').replace(/[^a-zA-Z0-9_-]+/g, '_')}.mp4`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+    if (!post) return;
 
-      await updateDoc(doc(db, 'posts', post.id), {
-        downloadCount: increment(1),
-      });
-    } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `posts/${post.id}`);
+    // Cancel active in-browser download
+    if (isDownloadingOffline && downloadAbortRef.current) {
+      downloadAbortRef.current.abort();
+      downloadAbortRef.current = null;
+      setIsDownloadingOffline(false);
+      setDownloadPercent(null);
+      setDownloadNotice({ text: 'Download canceled.', tone: 'neutral' });
+      return;
     }
+
+    // Already saved inside Buvaki — remove from browser offline storage
+    if (offlineMeta) {
+      await removeOfflineDownload(post.id);
+      if (offlineBlobUrl) {
+        URL.revokeObjectURL(offlineBlobUrl);
+      }
+      if (offlineThumbUrl) {
+        URL.revokeObjectURL(offlineThumbUrl);
+      }
+      setOfflineMeta(null);
+      setOfflineBlobUrl(null);
+      setOfflineThumbUrl(null);
+      setDownloadNotice({ text: 'Removed from Buvaki Downloads.', tone: 'neutral' });
+      return;
+    }
+
+    if (!isPlayableUrl(post.videoUrl)) return;
+    if (!isOnline) {
+      setDownloadNotice({
+        text: 'Connect to the internet to download this video into Buvaki.',
+        tone: 'error',
+      });
+      return;
+    }
+
+    const controller = new AbortController();
+    downloadAbortRef.current = controller;
+    setIsDownloadingOffline(true);
+    setDownloadPercent(0);
+    setDownloadNotice(null);
+
+    try {
+      const savedMeta = await saveOfflineVideo(
+        post,
+        (progress) => {
+          setDownloadPercent(progress.percent);
+        },
+        controller.signal
+      );
+      setOfflineMeta(savedMeta);
+      const blob = await getOfflineVideoBlob(post.id);
+      if (blob) {
+        setOfflineBlobUrl(URL.createObjectURL(blob));
+      }
+      if (savedMeta.thumbnailBlob) {
+        setOfflineThumbUrl(URL.createObjectURL(savedMeta.thumbnailBlob));
+      }
+      setDownloadNotice({
+        text: `Saved inside Buvaki for offline viewing (reconnect every ${OFFLINE_LEASE_DAYS} days).`,
+        tone: 'neutral',
+      });
+
+      try {
+        await updateDoc(doc(db, 'posts', post.id), {
+          downloadCount: increment(1),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, `posts/${post.id}`);
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return;
+      }
+      setDownloadNotice({
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Could not save this video for offline viewing.',
+        tone: 'error',
+      });
+    } finally {
+      downloadAbortRef.current = null;
+      setIsDownloadingOffline(false);
+      setDownloadPercent(null);
+    }
+  };
+
+  const handleVerifyLeaseOnline = async () => {
+    if (isRenewingLease) return;
+    setIsRenewingLease(true);
+    const ok = await verifyOnlineAndRenew();
+    if (ok) {
+      const refreshed = await getOfflineDownloadMeta(postId);
+      setOfflineMeta(refreshed);
+      setDownloadNotice({
+        text: `Renewed for ${OFFLINE_LEASE_DAYS} days of offline playback.`,
+        tone: 'neutral',
+      });
+    } else {
+      setDownloadNotice({
+        text: 'Still offline. Connect to the internet to renew offline playback.',
+        tone: 'error',
+      });
+    }
+    setIsRenewingLease(false);
   };
 
   const handleShare = async () => {
@@ -727,7 +914,23 @@ export const WatchPage: React.FC<WatchPageProps> = ({
     );
   }
 
-  const canPlayVideo = isPlayableUrl(post.videoUrl) && !videoError;
+  const offlineLease = offlineMeta ? getDownloadLeaseStatus(offlineMeta) : null;
+  const isOfflineLeaseBlocked = Boolean(
+    !isOnline && offlineMeta && offlineLease?.expired
+  );
+  const useOfflinePlayback = Boolean(
+    offlineBlobUrl && !isOfflineLeaseBlocked && (!isOnline || !isPlayableUrl(post.videoUrl) || videoError)
+  );
+  const effectiveVideoSrc = useOfflinePlayback
+    ? offlineBlobUrl || undefined
+    : offlineBlobUrl && !isOfflineLeaseBlocked
+    ? offlineBlobUrl
+    : post.videoUrl;
+  const effectivePoster = offlineThumbUrl || post.imageUrl || undefined;
+  const canPlayVideo = Boolean(
+    !isOfflineLeaseBlocked &&
+      ((offlineBlobUrl && !isOfflineLeaseBlocked) || (isPlayableUrl(post.videoUrl) && !videoError))
+  );
   const loveCount = Math.max(0, post.score || 0);
   const commentCount = Math.max(comments.length, post.commentCount || 0);
   const bookmarkCount = Math.max(0, post.bookmarkCount || 0);
@@ -756,29 +959,66 @@ export const WatchPage: React.FC<WatchPageProps> = ({
         <div className="flex-1 min-w-0">
           {/* Slightly curved widescreen video player */}
           <div className="relative aspect-video w-full bg-black rounded-[12px] overflow-hidden ring-1 ring-black/8">
-            <VideoPlayer
-              src={post.videoUrl}
-              poster={post.imageUrl || undefined}
-              title={post.title}
-              autoPlay
-              canPlay={canPlayVideo}
-              upNext={
-                upNextPost
-                  ? {
-                      id: upNextPost.id,
-                      title: upNextPost.title,
-                      thumbnailUrl: upNextPost.imageUrl || undefined,
-                      authorName: upNextPost.author?.username || undefined,
-                      duration: upNextPost.duration || undefined,
-                    }
-                  : null
-              }
-              onPlayNext={
-                upNextPost ? () => onSelectPost(upNextPost) : undefined
-              }
-              onError={() => setVideoError(true)}
-            />
+            {isOfflineLeaseBlocked ? (
+              <div className="w-full h-full flex flex-col items-center justify-center bg-[#0f0f0f] text-white px-6 text-center">
+                <div className="w-12 h-12 rounded-full bg-white/10 flex items-center justify-center mb-3">
+                  <Lock className="w-5 h-5 text-white" />
+                </div>
+                <h2 className="text-base font-semibold">
+                  Reconnect to continue watching offline
+                </h2>
+                <p className="mt-1.5 text-xs text-white/70 max-w-sm leading-relaxed">
+                  Offline downloads require an internet check-in at least once every{' '}
+                  {OFFLINE_LEASE_DAYS} days. Connect once to unlock this video again.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleVerifyLeaseOnline}
+                  disabled={isRenewingLease}
+                  className="mt-4 h-9 px-4 rounded-[10px] bg-white text-[#0f0f0f] text-sm font-medium inline-flex items-center gap-2 hover:bg-white/90 transition-colors disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-4 h-4 ${isRenewingLease ? 'animate-spin' : ''}`} />
+                  <span>Verify online</span>
+                </button>
+              </div>
+            ) : (
+              <VideoPlayer
+                src={effectiveVideoSrc}
+                poster={effectivePoster}
+                title={post.title}
+                autoPlay
+                canPlay={canPlayVideo}
+                upNext={
+                  upNextPost
+                    ? {
+                        id: upNextPost.id,
+                        title: upNextPost.title,
+                        thumbnailUrl: upNextPost.imageUrl || undefined,
+                        authorName: upNextPost.author?.username || undefined,
+                        duration: upNextPost.duration || undefined,
+                      }
+                    : null
+                }
+                onPlayNext={
+                  upNextPost ? () => onSelectPost(upNextPost) : undefined
+                }
+                onError={() => {
+                  if (!offlineBlobUrl) setVideoError(true);
+                }}
+              />
+            )}
           </div>
+
+          {offlineMeta && !isOfflineLeaseBlocked && !isOnline && (
+            <div className="mt-2.5 flex items-center gap-2 text-xs text-[#606060]">
+              <WifiOff className="w-3.5 h-3.5 text-[#ff235a]" />
+              <span>
+                Playing from Buvaki Downloads ·{' '}
+                {offlineLease?.remainingDays}{' '}
+                {offlineLease?.remainingDays === 1 ? 'day' : 'days'} left before check-in
+              </span>
+            </div>
+          )}
 
           {/* Video Title */}
           <h1 className="mt-3.5 text-[18px] sm:text-[20px] font-bold leading-[1.3] tracking-[-0.015em] text-[#0f0f0f] break-words">
@@ -887,12 +1127,44 @@ export const WatchPage: React.FC<WatchPageProps> = ({
               <button
                 type="button"
                 onClick={handleDownload}
-                disabled={!isPlayableUrl(post.videoUrl)}
-                aria-label="Download"
-                className="h-9 px-3.5 rounded-[10px] bg-[#f2f2f2] hover:bg-[#e5e5e5] text-[#0f0f0f] text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed shrink-0 tabular-nums"
+                disabled={!isPlayableUrl(post.videoUrl) && !offlineMeta && !isDownloadingOffline}
+                aria-label={
+                  isDownloadingOffline
+                    ? 'Cancel download'
+                    : offlineMeta
+                    ? 'Remove offline download'
+                    : 'Save offline in Buvaki'
+                }
+                data-tooltip={
+                  isDownloadingOffline
+                    ? 'Click to cancel'
+                    : offlineMeta
+                    ? 'Saved inside Buvaki — click to remove'
+                    : 'Save inside Buvaki for offline viewing'
+                }
+                data-tooltip-placement="top"
+                className={`h-9 px-3.5 rounded-[10px] text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed shrink-0 tabular-nums ${
+                  offlineMeta
+                    ? 'bg-[#0f0f0f] text-white hover:bg-[#272727]'
+                    : 'bg-[#f2f2f2] hover:bg-[#e5e5e5] text-[#0f0f0f]'
+                }`}
               >
-                <Download className="w-[17px] h-[17px] text-[#0f0f0f]" />
-                <span>{downloadCount > 0 ? formatCompactCount(downloadCount) : 'Download'}</span>
+                {isDownloadingOffline ? (
+                  <>
+                    <Loader2 className="w-[16px] h-[16px] animate-spin" />
+                    <span>{downloadPercent !== null ? `${downloadPercent}%` : 'Saving...'}</span>
+                  </>
+                ) : offlineMeta ? (
+                  <>
+                    <Check className="w-[16px] h-[16px]" />
+                    <span>Saved</span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="w-[17px] h-[17px] text-[#0f0f0f]" />
+                    <span>{downloadCount > 0 ? formatCompactCount(downloadCount) : 'Download'}</span>
+                  </>
+                )}
               </button>
 
               <button
@@ -916,6 +1188,26 @@ export const WatchPage: React.FC<WatchPageProps> = ({
               </button>
             </div>
           </div>
+
+          {downloadNotice && (
+            <div
+              role="status"
+              className={`mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs ${
+                downloadNotice.tone === 'error' ? 'text-[#ff235a]' : 'text-[#606060]'
+              }`}
+            >
+              <span>{downloadNotice.text}</span>
+              {onOpenDownloads && offlineMeta && (
+                <button
+                  type="button"
+                  onClick={onOpenDownloads}
+                  className="font-semibold text-[#0f0f0f] underline hover:opacity-80"
+                >
+                  Open Downloads
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Description Card Below Video Player */}
           <div className="mt-4 rounded-[12px] bg-[#f2f2f2]/85 p-3.5 space-y-2">
