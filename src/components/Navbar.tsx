@@ -534,7 +534,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               onClick={onOpenNotifications}
               className={`relative p-2.5 rounded-[10px] transition-colors ${
-                theme === 'dark' ? 'text-white hover:bg-white/10' : 'text-[#0f0f0f] hover:bg-black/5'
+                theme === 'dark'
+                  ? 'bg-[#0f0f0f] text-white hover:bg-[#272727]'
+                  : 'bg-white text-[#0f0f0f] hover:bg-[#f2f2f2]'
               }`}
               data-tooltip="Notifications"
               data-tooltip-placement="bottom"
@@ -567,7 +569,11 @@ export const Navbar: React.FC<NavbarProps> = ({
             ) : (
               <button
                 onClick={onOpenAuth}
-                className="flex items-center gap-2 px-3.5 py-1.5 rounded-[10px] border border-[#065fd4] hover:bg-[#def1ff] text-[#065fd4] font-medium text-sm transition-colors"
+                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-[10px] border border-[#065fd4] text-[#065fd4] font-medium text-sm transition-colors ${
+                  theme === 'dark'
+                    ? 'bg-[#0f0f0f] hover:bg-[#065fd4]/15'
+                    : 'bg-white hover:bg-[#def1ff]'
+                }`}
               >
                 <UserIcon className="w-4 h-4 stroke-[2]" />
                 <span>Sign in</span>
@@ -579,7 +585,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 onClick={() => setIsMenuOpen(!isMenuOpen)}
                 className={`p-2.5 rounded-[10px] transition-colors ${
-                  theme === 'dark' ? 'text-white hover:bg-white/10' : 'text-[#0f0f0f] hover:bg-black/5'
+                  theme === 'dark'
+                    ? 'bg-[#0f0f0f] text-white hover:bg-[#272727]'
+                    : 'bg-white text-[#0f0f0f] hover:bg-[#f2f2f2]'
                 }`}
                 data-tooltip="More options"
                 data-tooltip-placement="bottom"

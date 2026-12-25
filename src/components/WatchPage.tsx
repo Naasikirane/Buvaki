@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   arrayRemove,
   arrayUnion,
@@ -38,6 +38,10 @@ import {
   OperationType,
 } from '../lib/firebase';
 import { deduplicatePosts } from '../lib/postUtils';
+import { BejieItem } from '../lib/bejies';
+import { BejieComposer, BejieComposerHandle } from './BejieComposer';
+import { BejiePicker } from './BejiePicker';
+import { BejieText } from './BejieText';
 import { sendNotification } from '../lib/notifications';
 import { getUserPrimaryLanguage, rankPosts } from '../lib/ranking';
 import {
@@ -169,6 +173,9 @@ export const WatchPage: React.FC<WatchPageProps> = ({
   const [commentText, setCommentText] = useState('');
   const [isPostingComment, setIsPostingComment] = useState(false);
   const [commentError, setCommentError] = useState<string | null>(null);
+  const [isBejiePickerOpen, setIsBejiePickerOpen] = useState(false);
+  const commentComposerRef = useRef<BejieComposerHandle>(null);
+  const bejieButtonRef = useRef<HTMLButtonElement>(null);
 
   const [creatorVideos, setCreatorVideos] = useState<Post[]>([]);
   const [isLoadingCreatorVideos, setIsLoadingCreatorVideos] = useState(false);
@@ -591,8 +598,7 @@ export const WatchPage: React.FC<WatchPageProps> = ({
     }
   };
 
-  const handleSubmitComment = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitCommentValue = async () => {
     if (!post || !currentUser) return;
     const trimmed = commentText.trim();
     if (!trimmed || isPostingComment) return;
@@ -603,13 +609,15 @@ export const WatchPage: React.FC<WatchPageProps> = ({
     try {
       await dbAddComment(post.id, trimmed, currentUser, null);
       setCommentText('');
+      commentComposerRef.current?.clear();
+      setIsBejiePickerOpen(false);
       if (publisherId && publisherId !== currentUser.id) {
         sendNotification({
           recipientId: publisherId,
           actor: currentUser,
           type: 'comment',
           title: `${currentUser.username} commented`,
-          message: trimmed,
+          message: trimmed.replace(/:bejie_[a-z_]+:/g, '🍓'),
           targetPostId: post.id,
         });
       }
@@ -619,6 +627,15 @@ export const WatchPage: React.FC<WatchPageProps> = ({
     } finally {
       setIsPostingComment(false);
     }
+  };
+
+  const handleSubmitComment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitCommentValue();
+  };
+
+  const handleInsertBejie = (bejie: BejieItem) => {
+    commentComposerRef.current?.insertBejie(bejie);
   };
 
   const upNextPost = useMemo(() => {
@@ -956,29 +973,51 @@ export const WatchPage: React.FC<WatchPageProps> = ({
             <div className="mb-6">
               {currentUser ? (
                 <form onSubmit={handleSubmitComment} className="space-y-1.5">
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-start gap-3">
                     <img
                       src={currentUser.avatar}
                       alt={currentUser.username}
                       width={36}
                       height={36}
                       referrerPolicy="no-referrer"
-                      className="w-9 h-9 rounded-full object-cover ring-1 ring-black/10 shrink-0"
+                      className="w-9 h-9 rounded-full object-cover ring-1 ring-black/10 shrink-0 mt-0.5"
                     />
-                    <div className="flex-1 flex items-center gap-2 rounded-[10px] bg-[#f4f4f4] px-3.5 h-10 focus-within:ring-1 focus-within:ring-[#0f0f0f]/30 transition-shadow">
-                      <input
-                        type="text"
+                    <div className="relative flex-1 flex items-center gap-1.5 rounded-[10px] bg-[#f4f4f4] pl-3.5 pr-1.5 min-h-[40px] py-1 focus-within:ring-1 focus-within:ring-[#0f0f0f]/30 transition-shadow">
+                      <BejieComposer
+                        ref={commentComposerRef}
                         value={commentText}
-                        onChange={(e) => setCommentText(e.target.value)}
+                        onChange={setCommentText}
+                        onSubmit={submitCommentValue}
                         disabled={isPostingComment}
                         placeholder="Add a comment..."
                         maxLength={2000}
-                        className="w-full bg-transparent text-[14px] text-[#0f0f0f] placeholder-[#737373] focus:outline-none disabled:opacity-60"
                       />
+                      <button
+                        ref={bejieButtonRef}
+                        type="button"
+                        onClick={() => setIsBejiePickerOpen((prev) => !prev)}
+                        disabled={isPostingComment}
+                        aria-label="Add Bejie"
+                        aria-expanded={isBejiePickerOpen}
+                        data-tooltip="Bejies"
+                        data-tooltip-placement="top"
+                        className={`w-7 h-7 rounded-[7px] flex items-center justify-center transition-colors shrink-0 disabled:opacity-35 ${
+                          isBejiePickerOpen ? 'bg-[#ff235a]/12' : 'hover:bg-black/8'
+                        }`}
+                      >
+                        <img
+                          src="/bejies/bejie_cute.png"
+                          alt=""
+                          aria-hidden="true"
+                          className="w-5 h-5 object-contain"
+                        />
+                      </button>
                       <button
                         type="submit"
                         disabled={isPostingComment || !commentText.trim()}
                         aria-label="Post comment"
+                        data-tooltip="Post comment"
+                        data-tooltip-placement="top"
                         className="w-7 h-7 rounded-[7px] flex items-center justify-center text-[#0f0f0f] hover:bg-black/8 disabled:opacity-35 transition-colors shrink-0"
                       >
                         {isPostingComment ? (
@@ -987,6 +1026,14 @@ export const WatchPage: React.FC<WatchPageProps> = ({
                           <Send className="w-4 h-4" />
                         )}
                       </button>
+
+                      {isBejiePickerOpen && (
+                        <BejiePicker
+                          anchorRef={bejieButtonRef}
+                          onSelect={handleInsertBejie}
+                          onClose={() => setIsBejiePickerOpen(false)}
+                        />
+                      )}
                     </div>
                   </div>
                   {commentError && (
@@ -1104,7 +1151,7 @@ const CommentItem: React.FC<{ comment: Comment }> = ({ comment }) => {
           </time>
         </div>
         <p className="mt-0.5 text-[14px] leading-snug text-[#0f0f0f]/90 whitespace-pre-line break-words">
-          {comment.content}
+          <BejieText text={comment.content} />
         </p>
       </div>
     </div>

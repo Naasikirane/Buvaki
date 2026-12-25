@@ -183,7 +183,10 @@ const VideoCard: React.FC<VideoCardProps> = ({
             <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px] leading-[1.3] text-[#606060] tabular-nums">
               {hasViews && (
                 <>
-                  <span>{formatCompactCount(post.viewsCount!)} views</span>
+                  <span>
+                    {formatCompactCount(post.viewsCount!)}{' '}
+                    {post.viewsCount === 1 ? 'view' : 'views'}
+                  </span>
                   <span aria-hidden="true">·</span>
                 </>
               )}
@@ -440,9 +443,9 @@ export const HomeGrid: React.FC<HomeGridProps> = ({
   }, [lcpThumbUrl]);
 
   return (
-    <section className="w-full pt-14 bg-white min-h-screen">
+    <section className="w-full pt-14 bg-white min-h-screen flex flex-col">
       {/* Main Longs Grid Container */}
-      <div className="w-full max-w-[1920px] mx-auto px-4 sm:px-5 lg:px-6 pt-4 pb-12">
+      <div className="w-full max-w-[1920px] mx-auto px-4 sm:px-5 lg:px-6 pt-4 pb-8 flex-1 flex flex-col">
         {/* Feed Ranking Tabs (hidden while actively searching) */}
         {searchQuery.trim().length === 0 && (
           <div
@@ -563,38 +566,40 @@ export const HomeGrid: React.FC<HomeGridProps> = ({
 
         {/* Minimal Footer */}
         {onOpenLegal && (
-          <footer className="mt-14 pt-6 border-t border-[#0f0f0f]/8 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#606060]">
-            <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-              <button
-                type="button"
-                onClick={() => onOpenLegal('about')}
-                className="hover:text-[#0f0f0f] transition-colors"
-              >
-                About
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenLegal('contact')}
-                className="hover:text-[#0f0f0f] transition-colors"
-              >
-                Contact
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenLegal('privacy')}
-                className="hover:text-[#0f0f0f] transition-colors"
-              >
-                Privacy Policy
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenLegal('terms')}
-                className="hover:text-[#0f0f0f] transition-colors"
-              >
-                Terms
-              </button>
-            </nav>
-            <p className="text-[#888888]">© {new Date().getFullYear()} Buvaki</p>
+          <footer className="mt-auto pt-12">
+            <div className="pt-6 border-t border-[#0f0f0f]/8 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#606060]">
+              <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                <button
+                  type="button"
+                  onClick={() => onOpenLegal('about')}
+                  className="hover:text-[#0f0f0f] transition-colors"
+                >
+                  About
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenLegal('contact')}
+                  className="hover:text-[#0f0f0f] transition-colors"
+                >
+                  Contact
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenLegal('privacy')}
+                  className="hover:text-[#0f0f0f] transition-colors"
+                >
+                  Privacy Policy
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenLegal('terms')}
+                  className="hover:text-[#0f0f0f] transition-colors"
+                >
+                  Terms
+                </button>
+              </nav>
+              <p className="text-[#888888]">© {new Date().getFullYear()} Buvaki</p>
+            </div>
           </footer>
         )}
       </div>

@@ -1131,7 +1131,10 @@ const ProfileVideoCard: React.FC<ProfileVideoCardProps> = ({
           <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] leading-[1.3] text-[#606060] tabular-nums">
             {hasViews && (
               <>
-                <span>{formatCompactCount(post.viewsCount!)} views</span>
+                <span>
+                  {formatCompactCount(post.viewsCount!)}{' '}
+                  {post.viewsCount === 1 ? 'view' : 'views'}
+                </span>
                 <span aria-hidden="true">·</span>
               </>
             )}
