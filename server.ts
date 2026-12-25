@@ -12,6 +12,8 @@ import {
   setEdgeCacheHeaders,
   verifyTurnstileToken,
 } from "./server/cloudflareSecurity";
+import { isAllowedOfflineMediaUrl } from "./functions/api/media/offline-proxy";
+import { Readable } from "stream";
 
 async function startServer() {
   const app = express();
@@ -120,6 +122,56 @@ async function startServer() {
       configured: result.configured,
       skipped: Boolean(result.skipped),
     });
+  });
+
+  // Same-origin streaming proxy for saving Firebase Storage videos into browser IndexedDB
+  app.get("/api/media/offline-proxy", async (req, res) => {
+    const rawTarget = typeof req.query.url === "string" ? req.query.url : "";
+    const target = isAllowedOfflineMediaUrl(rawTarget);
+    if (!target) {
+      return res.status(403).json({ error: "Media URL is not allowed for offline proxy." });
+    }
+
+    try {
+      const upstream = await fetch(target.toString(), {
+        method: "GET",
+        redirect: "follow",
+      });
+      if (!upstream.ok || !upstream.body) {
+        return res
+          .status(upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502)
+          .json({ error: `Upstream storage returned ${upstream.status}.` });
+      }
+
+      const rawContentType = (upstream.headers.get("content-type") || "").toLowerCase();
+      const safeContentType =
+        rawContentType.startsWith("video/") ||
+        rawContentType.startsWith("image/") ||
+        rawContentType.startsWith("application/octet-stream")
+          ? upstream.headers.get("content-type")!
+          : "video/mp4";
+
+      res.setHeader("Content-Type", safeContentType);
+      res.setHeader("Content-Disposition", "inline");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cache-Control", "private, max-age=3600");
+
+      const contentLength = upstream.headers.get("content-length");
+      if (contentLength && /^\d+$/.test(contentLength)) {
+        res.setHeader("Content-Length", contentLength);
+      }
+
+      const nodeStream = Readable.fromWeb(upstream.body as unknown as import("stream/web").ReadableStream);
+      nodeStream.on("error", () => {
+        if (!res.headersSent) res.status(502).end();
+        else res.end();
+      });
+      nodeStream.pipe(res);
+    } catch {
+      if (!res.headersSent) {
+        res.status(502).json({ error: "Failed to fetch media from storage host." });
+      }
+    }
   });
 
   // Mount media storage, video streaming and referential asset management

@@ -2,6 +2,7 @@ import { onRequestGet as handleLocationCountry } from "../functions/api/location
 import { onRequestGet as handleCloudflareStatus } from "../functions/api/security/cloudflare-status";
 import { onRequestPost as handleVerifyTurnstile } from "../functions/api/security/verify-turnstile";
 import { onRequestPost as handleTranslate } from "../functions/api/translate";
+import { onRequestGet as handleOfflineProxy } from "../functions/api/media/offline-proxy";
 
 interface AssetsBinding {
   fetch(request: Request): Promise<Response>;
@@ -65,6 +66,13 @@ export default {
           return jsonError("Method not allowed", 405, "POST");
         }
         return handleTranslate({ request, env });
+      }
+
+      if (pathname === "/api/media/offline-proxy") {
+        if (method !== "GET") {
+          return jsonError("Method not allowed", 405, "GET");
+        }
+        return handleOfflineProxy({ request });
       }
 
       return jsonError("API endpoint not found", 404);

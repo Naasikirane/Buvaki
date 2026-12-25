@@ -211,10 +211,51 @@ export async function getOfflineStorageEstimate(): Promise<{
   }
 }
 
+function isSameOriginUrl(url: string): boolean {
+  if (url.startsWith('/')) return true;
+  if (typeof window === 'undefined') return false;
+  try {
+    return new URL(url).origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
+function isFirebaseStorageUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return (
+      parsed.protocol === 'https:' &&
+      (parsed.hostname === 'firebasestorage.googleapis.com' ||
+        parsed.hostname === 'storage.googleapis.com')
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function fetchMediaWithProxyFallback(
+  url: string,
+  signal?: AbortSignal
+): Promise<Response> {
+  try {
+    return await fetch(url, { mode: 'cors', signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw err;
+    }
+    if (!isSameOriginUrl(url) && isFirebaseStorageUrl(url)) {
+      const proxyUrl = `/api/media/offline-proxy?url=${encodeURIComponent(url)}`;
+      return await fetch(proxyUrl, { signal });
+    }
+    throw err;
+  }
+}
+
 async function fetchThumbnailBlob(url?: string): Promise<Blob | null> {
   if (!url || !url.trim()) return null;
   try {
-    const res = await fetch(url, { mode: 'cors' });
+    const res = await fetchMediaWithProxyFallback(url);
     if (!res.ok) return null;
     const blob = await res.blob();
     return blob.type.startsWith('image/') ? blob : null;
@@ -235,7 +276,7 @@ export async function saveOfflineVideo(
 
   let response: Response;
   try {
-    response = await fetch(videoUrl, { mode: 'cors', signal });
+    response = await fetchMediaWithProxyFallback(videoUrl, signal);
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
       throw err;
