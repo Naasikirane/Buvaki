@@ -78,7 +78,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
               ? 'bg-[#f2f2f2] text-[#0f0f0f] font-medium'
               : 'text-[#0f0f0f] hover:bg-[#f2f2f2]'
           }`}
-          title="Longs"
+          data-tooltip="Longs"
+          data-tooltip-placement="right"
         >
           <Tv className={`w-5 h-5 mb-1.5 ${viewMode === 'longs' && !showSavedOnly ? 'text-[#0f0f0f] stroke-[2.25]' : 'text-[#0f0f0f] stroke-[1.75]'}`} />
           <span className="text-[10px] leading-tight font-normal text-center truncate max-w-full">
@@ -94,7 +95,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             }
           }}
           className="w-full py-4 px-1 flex flex-col items-center justify-center rounded-xl transition-all text-[#0f0f0f] hover:bg-[#f2f2f2]"
-          title="Subscriptions"
+          data-tooltip="Subscriptions"
+          data-tooltip-placement="right"
         >
           <svg
             viewBox="0 0 24 24"
@@ -130,7 +132,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
               ? 'bg-[#f2f2f2] text-[#0f0f0f] font-medium'
               : 'text-[#0f0f0f] hover:bg-[#f2f2f2]'
           }`}
-          title="You"
+          data-tooltip="You"
+          data-tooltip-placement="right"
         >
           <UserIcon className={`w-5 h-5 mb-1.5 ${viewMode === 'you' ? 'text-[#0f0f0f] stroke-[2.25] fill-[#0f0f0f]' : 'text-[#0f0f0f] stroke-[1.75]'}`} />
           <span className="text-[10px] leading-tight font-normal text-center truncate max-w-full">
@@ -144,7 +147,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           target="_blank"
           rel="noopener noreferrer"
           className="w-full py-3 px-1 flex flex-col items-center justify-center rounded-xl transition-all text-violet-700 hover:bg-violet-50"
-          title="Python & Desktop Native API Docs"
+          data-tooltip="Python & Desktop Native API Docs"
+          data-tooltip-placement="right"
         >
           <Code2 className="w-5 h-5 mb-1 text-violet-600 stroke-[2]" />
           <span className="text-[9px] leading-tight font-semibold text-center truncate max-w-full">
@@ -157,14 +161,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             onClick={onOpenLanguage}
             className="w-10 h-10 flex items-center justify-center rounded-xl hover:bg-[#f2f2f2] text-[#606060] hover:text-[#0f0f0f] transition-all"
-            title={`Language: ${selectedLanguage.name} (${selectedLanguage.code.toUpperCase()})`}
+            data-tooltip={`Language: ${selectedLanguage.name} (${selectedLanguage.code.toUpperCase()})`}
+            data-tooltip-placement="right"
           >
             <FlagIcon code={selectedLanguage.code} size="sm" />
           </button>
           <button
             onClick={toggleTheme}
             className="w-10 h-10 flex items-center justify-center rounded-xl hover:bg-[#f2f2f2] text-[#606060] hover:text-[#0f0f0f] transition-all"
-            title={`Theme: ${theme}`}
+            data-tooltip={`Theme: ${theme}`}
+            data-tooltip-placement="right"
           >
             {theme === 'dark' && <Moon className="w-4 h-4 text-[#0f0f0f]" />}
             {theme === 'stealth' && <Eye className="w-4 h-4 text-[#0f0f0f]" />}

@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useState, useEffect, useCallback } from 'react';
 import { Navbar } from './components/Navbar';
 import { HomeGrid } from './components/HomeGrid';
+import { TooltipLayer } from './components/TooltipLayer';
 import type { WatchRightTab } from './components/WatchPage';
 
 const CreatePage = lazy(() =>
@@ -359,6 +360,7 @@ export default function App() {
           />
         </Suspense>
       )}
+      <TooltipLayer />
     </div>
   );
 }

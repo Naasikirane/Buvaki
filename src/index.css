@@ -9,6 +9,21 @@
   animation: splashLoader 3s linear forwards;
 }
 
+@keyframes tooltipFadeIn {
+  from {
+    opacity: 0;
+    transform: var(--tooltip-enter-from, translateY(3px)) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-tooltip-in {
+  animation: tooltipFadeIn 140ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 @layer utilities {
   /* Custom scrollbar styling for light theme */
   .custom-scrollbar::-webkit-scrollbar {

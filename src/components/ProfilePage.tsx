@@ -591,7 +591,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           type="button"
           onClick={onBack}
           aria-label="Back to home"
-          title="Back to home"
+          data-tooltip="Back to home"
+          data-tooltip-placement="right"
           className="absolute top-3 left-3 z-20 w-9 h-9 rounded-[10px] bg-black/55 hover:bg-black/80 text-white flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
           <ChevronLeft className="w-5 h-5" />
@@ -1286,7 +1287,8 @@ const HistoryVideoCard: React.FC<HistoryVideoCardProps> = ({
             onRemove();
           }}
           aria-label={`Remove ${entry.title} from watch history`}
-          title="Remove from history"
+          data-tooltip="Remove from history"
+          data-tooltip-placement="top"
           className="w-7 h-7 -mr-1 rounded-full flex items-center justify-center text-[#606060] hover:text-[#0f0f0f] hover:bg-[#f2f2f2] transition-colors shrink-0 focus:outline-none"
         >
           <X className="w-4 h-4" />
@@ -1374,7 +1376,8 @@ const SavedVideoCard: React.FC<SavedVideoCardProps> = ({
             onRemove();
           }}
           aria-label={`Remove ${post.title} from saved`}
-          title="Remove bookmark"
+          data-tooltip="Remove bookmark"
+          data-tooltip-placement="top"
           className="w-7 h-7 -mr-1 rounded-full flex items-center justify-center text-[#606060] hover:text-[#0f0f0f] hover:bg-[#f2f2f2] transition-colors shrink-0 focus:outline-none"
         >
           <X className="w-4 h-4" />

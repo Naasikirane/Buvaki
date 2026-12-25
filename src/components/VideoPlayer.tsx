@@ -779,7 +779,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               type="button"
               onClick={togglePlayPause}
               aria-label={isPlaying ? 'Pause' : 'Play'}
-              title={isPlaying ? 'Pause (k)' : 'Play (k)'}
+              data-tooltip={isPlaying ? 'Pause' : 'Play'}
+              data-tooltip-shortcut="k"
+              data-tooltip-placement="top"
               className="w-8 h-8 rounded-[8px] flex items-center justify-center hover:bg-white/15 transition-colors shrink-0"
             >
               {isPlaying ? (
@@ -793,7 +795,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               type="button"
               onClick={() => seekBy(-10)}
               aria-label="Back 10 seconds"
-              title="Back 10s"
+              data-tooltip="Back 10s"
+              data-tooltip-placement="top"
               className="hidden sm:flex w-8 h-8 rounded-[8px] items-center justify-center hover:bg-white/15 transition-colors shrink-0"
             >
               <RotateCcw className="w-4 h-4" />
@@ -803,7 +806,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               type="button"
               onClick={() => seekBy(10)}
               aria-label="Forward 10 seconds"
-              title="Forward 10s"
+              data-tooltip="Forward 10s"
+              data-tooltip-placement="top"
               className="hidden sm:flex w-8 h-8 rounded-[8px] items-center justify-center hover:bg-white/15 transition-colors shrink-0"
             >
               <RotateCw className="w-4 h-4" />
@@ -815,7 +819,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 type="button"
                 onClick={toggleMute}
                 aria-label={isMuted ? 'Unmute' : 'Mute'}
-                title={isMuted ? 'Unmute (m)' : 'Mute (m)'}
+                data-tooltip={isMuted ? 'Unmute' : 'Mute'}
+                data-tooltip-shortcut="m"
+                data-tooltip-placement="top"
                 className="w-8 h-8 rounded-[8px] flex items-center justify-center hover:bg-white/15 transition-colors"
               >
                 {isMuted || volume === 0 ? (
@@ -852,11 +858,12 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               role="switch"
               aria-checked={autoPlayNext}
               aria-label={autoPlayNext ? 'Autoplay is on' : 'Autoplay is off'}
-              title={
+              data-tooltip={
                 autoPlayNext
-                  ? 'Autoplay is on (applies globally)'
-                  : 'Autoplay is off (applies globally)'
+                  ? 'Autoplay is on'
+                  : 'Autoplay is off'
               }
+              data-tooltip-placement="top"
               onClick={toggleAutoPlayNext}
               className="h-8 px-1.5 rounded-[8px] flex items-center justify-center hover:bg-white/15 transition-colors shrink-0"
             >
@@ -890,7 +897,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 }
                 aria-label="Playback speed"
                 aria-expanded={openMenu === 'speed'}
-                title="Playback speed"
+                data-tooltip="Playback speed"
+                data-tooltip-placement="top"
                 className={`h-8 px-2 rounded-[8px] inline-flex items-center gap-1.5 text-[12px] font-medium tabular-nums transition-colors ${
                   openMenu === 'speed' || playbackRate !== 1
                     ? 'bg-white/20 text-white'
@@ -988,7 +996,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 }
                 aria-label="Resolution"
                 aria-expanded={openMenu === 'resolution'}
-                title="Resolution"
+                data-tooltip="Resolution"
+                data-tooltip-placement="top"
                 className={`h-8 px-2 rounded-[8px] inline-flex items-center gap-1.5 text-[12px] font-medium tabular-nums transition-colors ${
                   openMenu === 'resolution' || resolution !== 'auto'
                     ? 'bg-white/20 text-white'
@@ -1059,7 +1068,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               type="button"
               onClick={toggleFullscreen}
               aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-              title={isFullscreen ? 'Exit fullscreen (f)' : 'Fullscreen (f)'}
+              data-tooltip={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+              data-tooltip-shortcut="f"
+              data-tooltip-placement="top"
               className="w-8 h-8 rounded-[8px] flex items-center justify-center hover:bg-white/15 transition-colors shrink-0"
             >
               {isFullscreen ? (

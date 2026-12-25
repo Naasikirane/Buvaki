@@ -249,7 +249,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                   className={`w-10 h-10 flex items-center justify-center rounded-[10px] transition-colors focus:outline-none ${
                     theme === 'dark' ? 'hover:bg-white/10 text-white' : 'hover:bg-black/5 text-[#0f0f0f]'
                   }`}
-                  title="Guide"
+                  data-tooltip="Guide"
+                  data-tooltip-placement="bottom"
                   aria-label="Toggle navigation guide"
                 >
                   <Menu className="w-5 h-5" />
@@ -367,7 +368,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                     type="button"
                     onClick={handleClearSearch}
                     className="p-1 text-[#606060] hover:text-[#0f0f0f] transition-colors"
-                    title="Clear search"
+                    data-tooltip="Clear"
+                    data-tooltip-placement="bottom"
+                    aria-label="Clear search"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -381,7 +384,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                     ? 'bg-[#222222] hover:bg-[#272727] border-white/20 text-white'
                     : 'bg-[#f8f8f8] hover:bg-[#f0f0f0] border-[#cccccc] text-[#0f0f0f]'
                 }`}
-                title="Search"
+                data-tooltip="Search"
+                data-tooltip-placement="bottom"
+                aria-label="Search"
               >
                 <Search className="w-5 h-5 stroke-[1.75]" />
               </button>
@@ -435,7 +440,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={handleToggleVoiceSearch}
                 aria-pressed={isListeningVoice}
                 aria-label={isListeningVoice ? 'Stop voice search' : 'Search with your voice'}
-                title={isListeningVoice ? 'Listening... click to stop' : 'Search with your voice'}
+                data-tooltip={isListeningVoice ? 'Stop listening' : 'Voice search'}
+                data-tooltip-placement="bottom"
                 className={`w-10 h-10 rounded-[10px] flex items-center justify-center transition-colors ${
                   isListeningVoice
                     ? 'bg-[#ff235a] text-white animate-pulse'
@@ -486,7 +492,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                       setIsSearchExpanded(false);
                     }}
                     className="text-[#606060] hover:text-[#0f0f0f] p-0.5 rounded-[10px] hover:bg-black/5 transition-colors"
-                    title="Close search"
+                    data-tooltip="Close search"
+                    data-tooltip-placement="bottom"
+                    aria-label="Close search"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -495,7 +503,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <button
                   onClick={() => setIsSearchExpanded(true)}
                   className="p-2 rounded-[10px] hover:bg-black/5 text-[#0f0f0f] transition-all"
-                  title="Search"
+                  data-tooltip="Search"
+                  data-tooltip-placement="bottom"
                   aria-label="Search"
                 >
                   <Search className="w-5 h-5 stroke-[1.75]" />
@@ -511,7 +520,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                   ? 'bg-[#272727] hover:bg-[#3f3f3f] text-white'
                   : 'bg-[#f2f2f2] hover:bg-[#e5e5e5] text-[#0f0f0f]'
               }`}
-              title="Create a post"
+              data-tooltip="Create"
+              data-tooltip-placement="bottom"
+              aria-label="Create a post"
             >
               <Plus className="w-4 h-4 stroke-[2]" />
               <span>Create</span>
@@ -523,7 +534,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               className={`relative p-2.5 rounded-[10px] transition-colors ${
                 theme === 'dark' ? 'text-white hover:bg-white/10' : 'text-[#0f0f0f] hover:bg-black/5'
               }`}
-              title="Notifications"
+              data-tooltip="Notifications"
+              data-tooltip-placement="bottom"
               aria-label="Notifications"
             >
               <Heart className="w-5 h-5 stroke-[1.75]" />
@@ -539,7 +551,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 onClick={onOpenProfile}
                 className="flex items-center gap-2 p-0.5 rounded-full focus:outline-none"
-                title={currentUser.username}
+                data-tooltip={currentUser.username}
+                data-tooltip-placement="bottom"
+                aria-label={currentUser.username}
               >
                 <img
                   src={currentUser.avatar}
@@ -565,6 +579,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                 className={`p-2.5 rounded-[10px] transition-colors ${
                   theme === 'dark' ? 'text-white hover:bg-white/10' : 'text-[#0f0f0f] hover:bg-black/5'
                 }`}
+                data-tooltip="More options"
+                data-tooltip-placement="bottom"
                 aria-label="More options"
               >
                 <MoreVertical className="w-5 h-5 stroke-[1.75]" />
