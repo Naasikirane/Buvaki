@@ -534,15 +534,17 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               onClick={onOpenNotifications}
               className={`relative p-2.5 rounded-[10px] transition-colors ${
-                theme === 'dark'
-                  ? 'bg-[#0f0f0f] text-white hover:bg-[#272727]'
-                  : 'bg-white text-[#0f0f0f] hover:bg-[#f2f2f2]'
+                theme === 'dark' ? 'text-white hover:bg-white/10' : 'text-[#0f0f0f] hover:bg-black/5'
               }`}
               data-tooltip="Notifications"
               data-tooltip-placement="bottom"
               aria-label="Notifications"
             >
-              <Heart className="w-5 h-5 stroke-[1.75]" />
+              <Heart
+                className={`w-5 h-5 stroke-[1.75] ${
+                  theme === 'dark' ? 'fill-[#0f0f0f]' : 'fill-white'
+                }`}
+              />
               {unreadCount > 0 && (
                 <span className="absolute top-1 right-1 px-1 min-w-[16px] h-4 rounded-full bg-[#cc0000] text-white text-[9px] font-bold flex items-center justify-center border-2 border-white">
                   {unreadCount > 9 ? '9+' : unreadCount}
@@ -585,9 +587,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 onClick={() => setIsMenuOpen(!isMenuOpen)}
                 className={`p-2.5 rounded-[10px] transition-colors ${
-                  theme === 'dark'
-                    ? 'bg-[#0f0f0f] text-white hover:bg-[#272727]'
-                    : 'bg-white text-[#0f0f0f] hover:bg-[#f2f2f2]'
+                  theme === 'dark' ? 'text-white hover:bg-white/10' : 'text-[#0f0f0f] hover:bg-black/5'
                 }`}
                 data-tooltip="More options"
                 data-tooltip-placement="bottom"
