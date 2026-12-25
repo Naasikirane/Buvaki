@@ -590,6 +590,35 @@ export const WatchPage: React.FC<WatchPageProps> = ({
     }
   };
 
+  const upNextPost = useMemo(() => {
+    if (!postId) return null;
+    const others = catalogVideos.filter((p) => p.id !== postId);
+    if (others.length === 0) return null;
+    const ranked = rankPosts(others, {
+      mode: 'related',
+      currentPost: post,
+      userCountry: countryCode,
+      userLanguage,
+      followingIds,
+      savedPostIds,
+      watchHistory,
+    });
+    const oneDayAgo = Date.now() - 86_400_000;
+    const recentlyWatchedIds = new Set(
+      watchHistory.filter((h) => h.watchedAt > oneDayAgo).map((h) => h.id)
+    );
+    return ranked.find((p) => !recentlyWatchedIds.has(p.id)) || ranked[0] || null;
+  }, [
+    postId,
+    post,
+    catalogVideos,
+    countryCode,
+    userLanguage,
+    followingIds,
+    savedPostIds,
+    watchHistory,
+  ]);
+
   if (isLoadingPost) {
     return (
       <section className="w-full min-h-screen bg-white pt-14">
@@ -685,6 +714,20 @@ export const WatchPage: React.FC<WatchPageProps> = ({
               title={post.title}
               autoPlay
               canPlay={canPlayVideo}
+              upNext={
+                upNextPost
+                  ? {
+                      id: upNextPost.id,
+                      title: upNextPost.title,
+                      thumbnailUrl: upNextPost.imageUrl || undefined,
+                      authorName: upNextPost.author?.username || undefined,
+                      duration: upNextPost.duration || undefined,
+                    }
+                  : null
+              }
+              onPlayNext={
+                upNextPost ? () => onSelectPost(upNextPost) : undefined
+              }
               onError={() => setVideoError(true)}
             />
           </div>

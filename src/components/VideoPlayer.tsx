@@ -14,13 +14,54 @@ import {
   VolumeX,
 } from 'lucide-react';
 
+export interface UpNextVideo {
+  id: string;
+  title: string;
+  thumbnailUrl?: string;
+  authorName?: string;
+  duration?: string;
+}
+
 interface VideoPlayerProps {
   src?: string;
   poster?: string;
   title: string;
   autoPlay?: boolean;
   canPlay: boolean;
+  upNext?: UpNextVideo | null;
+  onPlayNext?: () => void;
   onError?: () => void;
+}
+
+const AUTOPLAY_STORAGE_KEY = 'buvaki_autoplay_next';
+const AUTOPLAY_EVENT_NAME = 'buvaki:autoplay-change';
+const COUNTDOWN_SECONDS = 10;
+
+function readGlobalAutoPlay(): boolean {
+  if (typeof window === 'undefined' || !window.localStorage) return true;
+  try {
+    const raw = window.localStorage.getItem(AUTOPLAY_STORAGE_KEY);
+    if (raw === 'false') return false;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+function writeGlobalAutoPlay(enabled: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(AUTOPLAY_STORAGE_KEY, String(enabled));
+  } catch {
+    // Ignore storage errors
+  }
+  try {
+    window.dispatchEvent(
+      new CustomEvent(AUTOPLAY_EVENT_NAME, { detail: enabled })
+    );
+  } catch {
+    // Ignore event dispatch errors
+  }
 }
 
 const REVERSE_SPEEDS = [-4, -3, -2, -1.5, -1, -0.5];
@@ -75,6 +116,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   title,
   autoPlay = true,
   canPlay,
+  upNext = null,
+  onPlayNext,
   onError,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -102,6 +145,52 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const [openMenu, setOpenMenu] = useState<'speed' | 'resolution' | null>(null);
   const [thumbFailed, setThumbFailed] = useState(false);
 
+  const [autoPlayNext, setAutoPlayNext] = useState<boolean>(() => readGlobalAutoPlay());
+  const [isEnded, setIsEnded] = useState(false);
+  const [countdown, setCountdown] = useState<number>(COUNTDOWN_SECONDS);
+  const [isCountdownCanceled, setIsCountdownCanceled] = useState(false);
+  const [upNextThumbFailed, setUpNextThumbFailed] = useState(false);
+  const countdownFiredRef = useRef(false);
+
+  // Sync global autoplay toggle across tabs and player instances
+  useEffect(() => {
+    const onCustomChange = (e: Event) => {
+      const detail = (e as CustomEvent<boolean>).detail;
+      if (typeof detail === 'boolean') setAutoPlayNext(detail);
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === AUTOPLAY_STORAGE_KEY) {
+        setAutoPlayNext(e.newValue !== 'false');
+      }
+    };
+    window.addEventListener(AUTOPLAY_EVENT_NAME, onCustomChange);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(AUTOPLAY_EVENT_NAME, onCustomChange);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  const toggleAutoPlayNext = useCallback(() => {
+    const next = !autoPlayNext;
+    setAutoPlayNext(next);
+    writeGlobalAutoPlay(next);
+    if (!next) {
+      setIsCountdownCanceled(false);
+    } else if (isEnded) {
+      setIsCountdownCanceled(false);
+      setCountdown(COUNTDOWN_SECONDS);
+      countdownFiredRef.current = false;
+    }
+  }, [autoPlayNext, isEnded]);
+
+  const handlePlayNextNow = useCallback(() => {
+    if (!onPlayNext || !upNext) return;
+    countdownFiredRef.current = true;
+    setIsEnded(false);
+    onPlayNext();
+  }, [onPlayNext, upNext]);
+
   const stopReverseLoop = useCallback(() => {
     if (reverseRafRef.current !== null) {
       cancelAnimationFrame(reverseRafRef.current);
@@ -110,6 +199,20 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     lastFrameTimeRef.current = null;
     setIsReversePlaying(false);
   }, []);
+
+  const handleReplay = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    stopReverseLoop();
+    setIsEnded(false);
+    setIsCountdownCanceled(false);
+    setCountdown(COUNTDOWN_SECONDS);
+    countdownFiredRef.current = false;
+    video.currentTime = 0;
+    setCurrentTime(0);
+    video.playbackRate = playbackRate > 0 ? playbackRate : 1;
+    video.play().catch(() => {});
+  }, [playbackRate, stopReverseLoop]);
 
   const startReverseLoop = useCallback(
     (rate: number) => {
@@ -155,12 +258,36 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     [stopReverseLoop]
   );
 
-  // Stop reverse loop when source changes or unmounts
+  // Stop reverse loop and reset end-screen state when source changes or unmounts
   useEffect(() => {
     stopReverseLoop();
     setThumbFailed(false);
+    setUpNextThumbFailed(false);
+    setIsEnded(false);
+    setIsCountdownCanceled(false);
+    setCountdown(COUNTDOWN_SECONDS);
+    countdownFiredRef.current = false;
     return () => stopReverseLoop();
   }, [src, stopReverseLoop]);
+
+  // Manage 10-second countdown when video ends and global Autoplay is enabled
+  const shouldCountDown =
+    isEnded && Boolean(upNext && onPlayNext) && autoPlayNext && !isCountdownCanceled;
+
+  useEffect(() => {
+    if (!shouldCountDown) return;
+    if (countdown <= 0) {
+      if (!countdownFiredRef.current) {
+        countdownFiredRef.current = true;
+        handlePlayNextNow();
+      }
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setCountdown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [shouldCountDown, countdown, handlePlayNextNow]);
 
   const scheduleHideControls = useCallback(() => {
     if (hideTimerRef.current !== null) {
@@ -236,13 +363,19 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
     stopReverseLoop();
     if (video.paused) {
+      if (isEnded) {
+        setIsEnded(false);
+        setIsCountdownCanceled(false);
+        setCountdown(COUNTDOWN_SECONDS);
+        countdownFiredRef.current = false;
+      }
       video.playbackRate = playbackRate;
       video.play().catch(() => {});
     } else {
       video.pause();
     }
     scheduleHideControls();
-  }, [canPlay, playbackRate, isReversePlaying, startReverseLoop, stopReverseLoop, scheduleHideControls]);
+  }, [canPlay, playbackRate, isReversePlaying, isEnded, startReverseLoop, stopReverseLoop, scheduleHideControls]);
 
   const applySpeed = useCallback(
     (rate: number) => {
@@ -276,9 +409,14 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       const next = Math.max(0, Math.min(video.duration, video.currentTime + delta));
       video.currentTime = next;
       setCurrentTime(next);
+      if (isEnded && next < video.duration - 0.5) {
+        setIsEnded(false);
+        setIsCountdownCanceled(false);
+        setCountdown(COUNTDOWN_SECONDS);
+      }
       scheduleHideControls();
     },
-    [scheduleHideControls]
+    [scheduleHideControls, isEnded]
   );
 
   const toggleMute = useCallback(() => {
@@ -427,13 +565,24 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         onClick={togglePlayPause}
         onDoubleClick={toggleFullscreen}
         onPlay={() => {
-          if (playbackRate >= 0) setIsPlaying(true);
+          if (playbackRate >= 0) {
+            setIsPlaying(true);
+            setIsEnded(false);
+            setIsCountdownCanceled(false);
+            countdownFiredRef.current = false;
+          }
         }}
         onPause={() => {
           if (!isReversePlaying) setIsPlaying(false);
         }}
         onEnded={() => {
-          if (!isReversePlaying) setIsPlaying(false);
+          if (!isReversePlaying) {
+            setIsPlaying(false);
+            setIsEnded(true);
+            setIsCountdownCanceled(false);
+            setCountdown(COUNTDOWN_SECONDS);
+            countdownFiredRef.current = false;
+          }
           setIsControlsVisible(true);
         }}
         onLoadedMetadata={(e) => {
@@ -463,10 +612,132 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         className="w-full h-full object-contain bg-black rounded-none cursor-pointer"
       />
 
+      {/* Up Next End-Screen Overlay with 10-Second Autoplay Countdown */}
+      {isEnded && upNext && onPlayNext && (
+        <div className="absolute inset-0 z-10 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 pb-20">
+          <div className="w-full max-w-[440px] flex flex-col items-center text-center text-white">
+            <p className="text-[12px] font-medium uppercase tracking-wider text-white/75 tabular-nums">
+              {shouldCountDown ? `Up next in ${countdown}` : 'Up next'}
+            </p>
+
+            {/* Next Video Preview Card */}
+            <button
+              type="button"
+              onClick={handlePlayNextNow}
+              className="mt-3 w-full group flex items-center gap-3.5 p-2.5 rounded-[12px] bg-white/10 hover:bg-white/15 border border-white/12 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              <div className="relative aspect-video w-32 sm:w-40 shrink-0 rounded-[8px] overflow-hidden bg-black/50">
+                {upNext.thumbnailUrl && !upNextThumbFailed ? (
+                  <img
+                    src={upNext.thumbnailUrl}
+                    alt={upNext.title}
+                    referrerPolicy="no-referrer"
+                    onError={() => setUpNextThumbFailed(true)}
+                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center">
+                    <Film className="w-6 h-6 text-white/40" />
+                  </div>
+                )}
+
+                {/* Play icon / circular countdown indicator */}
+                <div className="absolute inset-0 bg-black/35 flex items-center justify-center">
+                  <div className="relative w-11 h-11 flex items-center justify-center">
+                    {shouldCountDown && (
+                      <svg
+                        viewBox="0 0 44 44"
+                        className="absolute inset-0 w-full h-full -rotate-90"
+                        aria-hidden="true"
+                      >
+                        <circle
+                          cx="22"
+                          cy="22"
+                          r="19"
+                          fill="rgba(0,0,0,0.55)"
+                          stroke="rgba(255,255,255,0.25)"
+                          strokeWidth="3"
+                        />
+                        <circle
+                          cx="22"
+                          cy="22"
+                          r="19"
+                          fill="none"
+                          stroke="#ff235a"
+                          strokeWidth="3"
+                          strokeLinecap="round"
+                          strokeDasharray={2 * Math.PI * 19}
+                          strokeDashoffset={
+                            2 * Math.PI * 19 * (1 - countdown / COUNTDOWN_SECONDS)
+                          }
+                          className="transition-[stroke-dashoffset] duration-1000 linear"
+                        />
+                      </svg>
+                    )}
+                    <Play
+                      className={`relative w-4 h-4 fill-white text-white translate-x-0.5 ${
+                        shouldCountDown ? '' : 'drop-shadow'
+                      }`}
+                    />
+                  </div>
+                </div>
+
+                {upNext.duration && (
+                  <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-[4px] bg-black/80 text-white text-[10px] font-medium leading-none tabular-nums">
+                    {upNext.duration}
+                  </span>
+                )}
+              </div>
+
+              <div className="min-w-0 flex-1">
+                <p className="text-[14px] font-semibold leading-snug text-white line-clamp-2">
+                  {upNext.title}
+                </p>
+                {upNext.authorName && (
+                  <p className="mt-1 text-[12px] text-white/70 truncate">
+                    {upNext.authorName}
+                  </p>
+                )}
+              </div>
+            </button>
+
+            {/* Action Buttons */}
+            <div className="mt-4 flex items-center justify-center gap-2.5">
+              {shouldCountDown ? (
+                <button
+                  type="button"
+                  onClick={() => setIsCountdownCanceled(true)}
+                  className="h-9 px-4 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium transition-colors"
+                >
+                  Cancel
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleReplay}
+                  className="h-9 px-4 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Replay</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handlePlayNextNow}
+                className="h-9 px-4 rounded-[10px] bg-[#ff235a] hover:bg-[#e51c4e] text-white text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors"
+              >
+                <Play className="w-3.5 h-3.5 fill-white" />
+                <span>Play now</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Bottom Controls Overlay */}
       <div
         className={`absolute inset-x-0 bottom-0 z-20 pt-14 pb-2.5 px-3 sm:px-4 bg-gradient-to-t from-black/90 via-black/55 to-transparent transition-opacity duration-200 ${
-          isControlsVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
+          isControlsVisible || isEnded ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
       >
         {/* Scrubbable Progress Bar */}
@@ -573,8 +844,43 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             </span>
           </div>
 
-          {/* Right Controls: Playback Speed, Resolution, Fullscreen */}
+          {/* Right Controls: Autoplay Toggle, Playback Speed, Resolution, Fullscreen */}
           <div className="flex items-center gap-1 shrink-0">
+            {/* Global Autoplay Toggle */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={autoPlayNext}
+              aria-label={autoPlayNext ? 'Autoplay is on' : 'Autoplay is off'}
+              title={
+                autoPlayNext
+                  ? 'Autoplay is on (applies globally)'
+                  : 'Autoplay is off (applies globally)'
+              }
+              onClick={toggleAutoPlayNext}
+              className="h-8 px-1.5 rounded-[8px] flex items-center justify-center hover:bg-white/15 transition-colors shrink-0"
+            >
+              <span
+                className={`relative w-8 h-4 rounded-full transition-colors duration-200 flex items-center ${
+                  autoPlayNext ? 'bg-white/35' : 'bg-white/20'
+                }`}
+              >
+                <span
+                  className={`absolute w-[18px] h-[18px] rounded-full shadow flex items-center justify-center transition-transform duration-200 ${
+                    autoPlayNext
+                      ? 'translate-x-[15px] bg-[#ff235a] text-white'
+                      : 'translate-x-0 bg-white text-[#0f0f0f]'
+                  }`}
+                >
+                  {autoPlayNext ? (
+                    <Play className="w-2.5 h-2.5 fill-white translate-x-[0.5px]" />
+                  ) : (
+                    <Pause className="w-2.5 h-2.5 fill-[#0f0f0f]" />
+                  )}
+                </span>
+              </span>
+            </button>
+
             {/* Playback Speed Menu (-4x to +4x) */}
             <div ref={speedMenuRef} className="relative">
               <button
