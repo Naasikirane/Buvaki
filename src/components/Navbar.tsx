@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { ViewMode, User, NotificationItem, SupportedLanguage } from '../types';
 import { useCountryCode } from '../lib/useCountryCode';
+import { NavKawaiiDoodles } from './NavKawaiiDoodles';
 import {
   AggregatedSearchEntry,
   buildSearchSuggestions,
@@ -236,7 +237,8 @@ export const Navbar: React.FC<NavbarProps> = ({
       <header className={`fixed top-0 inset-x-0 z-50 w-full border-b transition-colors ${
         theme === 'dark' ? 'bg-[#0f0f0f] border-white/10' : 'bg-white border-white'
       }`}>
-        <div className={`w-full h-14 flex items-center justify-between pr-3 sm:pr-4 lg:pr-6 gap-2 sm:gap-4 ${
+        <NavKawaiiDoodles dark={theme === 'dark'} />
+        <div className={`relative z-10 w-full h-14 flex items-center justify-between pr-3 sm:pr-4 lg:pr-6 gap-2 sm:gap-4 ${
           onToggleSidebar ? '' : 'pl-4 sm:pl-5 lg:pl-6'
         }`}>
           
