@@ -140,3 +140,7 @@ if __name__ == "__main__":
 | `GET` | `/api/v1/search` | Search titles, content, and tags |
 | `POST` | `/api/v1/media/upload` | Multipart file upload (300MB limit) |
 | `GET` | `/api/media/stream/:filename` | Range streaming (HTTP 206) |
+
+---
+
+Founded by Jun Yasin. ©JunYasin · ©buvaki. All rights reserved.

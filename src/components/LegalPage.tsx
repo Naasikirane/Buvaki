@@ -102,6 +102,14 @@ export const LegalPage: React.FC<LegalPageProps> = ({
                 <li>Respect for viewer control, including global Autoplay and local history management.</li>
                 <li>Clear policies and honest labeling whenever sponsored content is displayed.</li>
               </ul>
+              <h2 className="text-lg font-semibold text-[#0f0f0f] pt-2">
+                Founder &amp; Ownership
+              </h2>
+              <p className="text-sm text-[#0f0f0f]/80">
+                Buvaki was founded by <strong>Jun Yasin</strong>. All platform software,
+                original design assets, and documentation are maintained under{' '}
+                <strong>©JunYasin</strong> and <strong>©buvaki</strong>.
+              </p>
             </div>
           )}
 
@@ -132,6 +140,9 @@ export const LegalPage: React.FC<LegalPageProps> = ({
               <p className="text-sm text-[#606060]">
                 For content removal or copyright requests, please include the direct video
                 link (URL) and details supporting your request so we can review it promptly.
+                Formal legal, trademark, or ownership correspondence for Buvaki (founded by{' '}
+                <strong>Jun Yasin</strong>, ©JunYasin / ©buvaki) may also be directed to{' '}
+                <strong>contact@buvaki.com</strong>.
               </p>
             </div>
           )}
@@ -191,6 +202,15 @@ export const LegalPage: React.FC<LegalPageProps> = ({
                 watch history and recent searches in your browser, or contact us at{' '}
                 <strong>contact@buvaki.com</strong> to request account deletion.
               </p>
+
+              <h2 className="text-lg font-semibold text-[#0f0f0f] pt-2">
+                4. Operator &amp; Attribution
+              </h2>
+              <p>
+                Buvaki (buvaki.com) is an independent platform founded by{' '}
+                <strong>Jun Yasin</strong> (©JunYasin / ©buvaki). Data-controller and privacy
+                inquiries may be sent to <strong>contact@buvaki.com</strong>.
+              </p>
             </div>
           )}
 
@@ -226,7 +246,17 @@ export const LegalPage: React.FC<LegalPageProps> = ({
                 warranties of uninterrupted availability.
               </p>
               <h2 className="text-lg font-semibold text-[#0f0f0f] pt-2">
-                4. Contact
+                4. Intellectual Property &amp; Ownership
+              </h2>
+              <p>
+                Buvaki is founded by <strong>Jun Yasin</strong>. Except for user-uploaded
+                content, the Buvaki platform, branding, interface, original artwork, and
+                software are protected under copyright held by <strong>Jun Yasin</strong> and{' '}
+                <strong>Buvaki</strong> (<strong>©JunYasin</strong> and{' '}
+                <strong>©buvaki</strong>).
+              </p>
+              <h2 className="text-lg font-semibold text-[#0f0f0f] pt-2">
+                5. Contact
               </h2>
               <p>
                 Questions about these terms may be sent to <strong>contact@buvaki.com</strong>.
@@ -236,7 +266,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({
         </article>
 
         <footer className="mt-12 pt-6 border-t border-[#0f0f0f]/10 text-xs text-[#606060]">
-          © {new Date().getFullYear()} Buvaki. All rights reserved.
+          ©JunYasin · ©buvaki ({new Date().getFullYear()}). All rights reserved.
         </footer>
       </div>
     </section>
