@@ -1,0 +1,33 @@
+# Buvaki
+
+> Buvaki (buvaki.com) is an independent widescreen video platform designed for creators and viewers who value clean, fast, distraction-free watching.
+
+## Main Platform
+
+- [Home Feed](https://buvaki.com/): Browse widescreen videos across For you, Latest, and Near You feeds.
+- [Upload Video](https://buvaki.com/create): Publish widescreen videos with thumbnails, descriptions, and hashtags (sign-in required).
+
+## Documentation & Policies (Static HTML, No JS Required)
+
+- [Documentation Index](https://buvaki.com/docs/): Directory of Buvaki policy and information documents.
+- [About Buvaki](https://buvaki.com/docs/about.html): Platform overview, focus areas, and attribution.
+- [Contact Us](https://buvaki.com/docs/contact.html): Support, legal, and copyright contact information (`contact@buvaki.com`).
+- [Privacy Policy](https://buvaki.com/docs/privacy.html): Data collection, region/language detection, cookies, and deletion controls.
+- [Terms of Service](https://buvaki.com/docs/terms.html): User content rights, acceptable use, moderation, and ownership.
+
+## Interactive Web App Legal Pages
+
+- [About](https://buvaki.com/about)
+- [Contact](https://buvaki.com/contact)
+- [Privacy Policy](https://buvaki.com/privacy)
+- [Terms](https://buvaki.com/terms)
+
+## Full Text Reference
+
+- [Full Documentation Bundle](https://buvaki.com/llms-full.txt): Complete plain-text compilation of all Buvaki policy and platform documents in one file.
+
+## Attribution
+
+- Founder: Jun Yasin
+- Contact: contact@buvaki.com
+- Copyright: ©JunYasin · ©buvaki (2026). All rights reserved.

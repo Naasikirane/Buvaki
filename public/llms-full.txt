@@ -1,0 +1,93 @@
+# Buvaki — Complete Documentation
+
+Website: https://buvaki.com
+Contact: contact@buvaki.com
+Last updated: December 25, 2026
+
+---
+
+## About Buvaki
+
+Buvaki (buvaki.com) is an independent widescreen video platform designed for creators and viewers who value clean, fast, distraction-free watching.
+
+Creators can upload widescreen videos with custom thumbnails, descriptions, and hashtags, manage their channel profile, and connect with viewers through likes, comments, saves, and follows. Viewers can discover fresh and relevant videos through personalized **For you**, **Latest**, and **Near You** feeds, aggregated search suggestions, voice search, and local watch history.
+
+### Our Focus
+
+- Fast loading and clean widescreen playback across desktop and mobile.
+- Relevant discovery tailored by engagement, freshness, language, and region.
+- Respect for viewer control, including global Autoplay and local history management.
+- Clear policies and honest labeling whenever sponsored content is displayed.
+
+### Founder & Ownership
+
+Buvaki was founded by Jun Yasin. All platform software, original design assets, and documentation are maintained under ©JunYasin and ©buvaki.
+
+---
+
+## Contact Us
+
+Have a question, feedback, partnership inquiry, sponsorship request, or a copyright concern? Reach out and we will get back to you as soon as possible.
+
+- General & Support: contact@buvaki.com
+- Website: https://buvaki.com
+
+For content removal or copyright requests, please include the direct video link (URL) and details supporting your request so we can review it promptly. Formal legal, trademark, or ownership correspondence for Buvaki (founded by Jun Yasin, ©JunYasin / ©buvaki) may also be directed to contact@buvaki.com.
+
+---
+
+## Privacy Policy
+
+This Privacy Policy explains how Buvaki (buvaki.com) collects, uses, and protects information when you visit or use our website.
+
+### 1. Information We Collect
+
+- **Account Information:** If you sign in with Google, we receive basic profile details (such as your name, email address, and profile photo) to create and maintain your Buvaki profile.
+- **Content & Activity:** Videos, thumbnails, descriptions, comments, likes, saved videos, follows, and notifications you create or interact with on the platform.
+- **Approximate Region & Language:** We detect an approximate 2-letter country code (via Cloudflare request headers or browser timezone/locale) and browser language solely to personalize regional feeds and search relevance.
+- **Aggregated Search Phrases:** Submitted search terms (excluding emails, URLs, and long numeric sequences) are aggregated into anonymous counts to improve autocomplete suggestions.
+- **Local Browser Storage:** Watch history, recent searches, feed cache, and your global Autoplay toggle are stored locally in your browser so you can clear them anytime.
+
+### 2. Cookies & Advertising
+
+Third-party vendors, including Google, may use cookies or similar technologies when advertising is enabled to serve ads based on a user's prior visits to this website or other websites. Users may manage personalized advertising preferences through their browser settings or Google's ad settings.
+
+### 3. Data Controls & Deletion
+
+You can delete your uploaded videos directly from your profile page, clear your watch history and recent searches in your browser, or contact us at contact@buvaki.com to request account deletion.
+
+### 4. Operator & Attribution
+
+Buvaki (buvaki.com) is an independent platform founded by Jun Yasin (©JunYasin / ©buvaki). Data-controller and privacy inquiries may be sent to contact@buvaki.com.
+
+---
+
+## Terms of Service
+
+By accessing or using Buvaki (buvaki.com), you agree to these Terms of Service. If you do not agree, please do not use the platform.
+
+### 1. User Content & Responsibility
+
+You retain ownership of the videos and other content you upload to Buvaki. By publishing content, you grant Buvaki a non-exclusive license to host, stream, and display that content on the platform. You confirm that you hold all rights necessary to upload your content.
+
+### 2. Acceptable Use
+
+- Do not upload illegal, hateful, sexually explicit, or harmful material.
+- Do not upload copyrighted material without permission from the rights holder.
+- Do not spam, manipulate view/like counts, or abuse platform APIs.
+
+### 3. Moderation & Availability
+
+We reserve the right to remove content or suspend accounts that violate these terms or harm the community. Buvaki is provided "as is" without warranties of uninterrupted availability.
+
+### 4. Intellectual Property & Ownership
+
+Buvaki is founded by Jun Yasin. Except for user-uploaded content, the Buvaki platform, branding, interface, original artwork, and software are protected under copyright held by Jun Yasin and Buvaki (©JunYasin and ©buvaki).
+
+### 5. Contact
+
+Questions about these terms may be sent to contact@buvaki.com.
+
+---
+
+©JunYasin · ©buvaki (2026). All rights reserved.
