@@ -186,6 +186,12 @@ export interface NotificationItem {
   message: string;
   timestamp: string;
   read: boolean;
-  type: 'upvote' | 'reply' | 'mention' | 'badge';
+  type: 'upvote' | 'reply' | 'mention' | 'badge' | 'follow' | 'like' | 'comment';
   targetPostId?: string;
+  targetUserId?: string;
+  recipientId?: string;
+  actorId?: string;
+  actorName?: string;
+  actorAvatar?: string;
+  createdAtEpoch?: number;
 }

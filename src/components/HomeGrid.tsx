@@ -31,6 +31,7 @@ interface HomeGridProps {
   searchQuery: string;
   onClearSearch: () => void;
   onSelectPost: (post: Post) => void;
+  onOpenLegal?: (page: 'about' | 'contact' | 'privacy' | 'terms') => void;
 }
 
 function formatCompactCount(count: number): string {
@@ -292,6 +293,7 @@ export const HomeGrid: React.FC<HomeGridProps> = ({
   searchQuery,
   onClearSearch,
   onSelectPost,
+  onOpenLegal,
 }) => {
   const [posts, setPosts] = useState<Post[]>(() => readCachedHomePosts());
   const [isLoading, setIsLoading] = useState<boolean>(() => readCachedHomePosts().length === 0);
@@ -557,6 +559,43 @@ export const HomeGrid: React.FC<HomeGridProps> = ({
               />
             ))}
           </div>
+        )}
+
+        {/* Minimal Footer */}
+        {onOpenLegal && (
+          <footer className="mt-14 pt-6 border-t border-[#0f0f0f]/8 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#606060]">
+            <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+              <button
+                type="button"
+                onClick={() => onOpenLegal('about')}
+                className="hover:text-[#0f0f0f] transition-colors"
+              >
+                About
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenLegal('contact')}
+                className="hover:text-[#0f0f0f] transition-colors"
+              >
+                Contact
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenLegal('privacy')}
+                className="hover:text-[#0f0f0f] transition-colors"
+              >
+                Privacy Policy
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenLegal('terms')}
+                className="hover:text-[#0f0f0f] transition-colors"
+              >
+                Terms
+              </button>
+            </nav>
+            <p className="text-[#888888]">© {new Date().getFullYear()} Buvaki</p>
+          </footer>
         )}
       </div>
     </section>

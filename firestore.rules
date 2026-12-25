@@ -13,8 +13,10 @@ service cloud.firestore {
     // USERS COLLECTION
     match /users/{userId} {
       allow read: if true;
-      allow create, update: if isAuthenticated() || true;
-      allow delete: if isAuthenticated() || true;
+      allow create: if isOwner(userId);
+      allow update: if isAuthenticated()
+        && (isOwner(userId) || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['followersCount']));
+      allow delete: if isOwner(userId);
     }
 
     // SUBBUVAKIS COLLECTION
@@ -28,9 +30,14 @@ service cloud.firestore {
     // POSTS COLLECTION
     match /posts/{postId} {
       allow read: if true;
-      allow create: if isAuthenticated() || true;
-      allow update: if isAuthenticated() || true;
-      allow delete: if isAuthenticated() || true;
+      allow create: if isAuthenticated() && request.resource.data.authorId == request.auth.uid;
+      allow update: if (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['viewsCount'])
+          && request.resource.data.viewsCount is number
+          && request.resource.data.viewsCount == resource.data.get('viewsCount', 0) + 1)
+        || (isAuthenticated()
+          && (resource.data.authorId == request.auth.uid
+            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['score', 'commentCount', 'bookmarkCount', 'downloadCount', 'shareCount', 'viewsCount'])));
+      allow delete: if isAuthenticated() && resource.data.authorId == request.auth.uid;
     }
 
     // MEDIA ASSETS (Backend integrity mapping between content and true owner)
@@ -92,6 +99,28 @@ service cloud.firestore {
         && request.resource.data.count == resource.data.count + 1
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['count', 'lastSearchedAt', 'query', 'country', 'terms']);
       allow delete: if false;
+    }
+
+    // NOTIFICATIONS COLLECTION
+    match /notifications/{notificationId} {
+      allow read: if isAuthenticated() && resource.data.recipientId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.actorId == request.auth.uid
+        && request.resource.data.recipientId is string
+        && request.resource.data.recipientId != request.auth.uid
+        && request.resource.data.keys().hasAll(['recipientId', 'actorId', 'actorName', 'type', 'title', 'message', 'read', 'timestamp', 'createdAtEpoch'])
+        && request.resource.data.keys().hasOnly(['recipientId', 'actorId', 'actorName', 'actorAvatar', 'type', 'title', 'message', 'read', 'timestamp', 'createdAtEpoch', 'targetPostId', 'targetUserId'])
+        && request.resource.data.read == false
+        && request.resource.data.type in ['follow', 'like', 'comment']
+        && request.resource.data.actorName is string && request.resource.data.actorName.size() <= 60
+        && request.resource.data.title is string && request.resource.data.title.size() <= 120
+        && request.resource.data.message is string && request.resource.data.message.size() <= 240
+        && request.resource.data.createdAtEpoch is int && request.resource.data.createdAtEpoch > 0;
+      allow update: if isAuthenticated()
+        && resource.data.recipientId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+        && request.resource.data.read is bool;
+      allow delete: if isAuthenticated() && resource.data.recipientId == request.auth.uid;
     }
   }
 }

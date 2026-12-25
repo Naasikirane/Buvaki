@@ -38,6 +38,7 @@ import {
   OperationType,
 } from '../lib/firebase';
 import { deduplicatePosts } from '../lib/postUtils';
+import { sendNotification } from '../lib/notifications';
 import { getUserPrimaryLanguage, rankPosts } from '../lib/ranking';
 import {
   formatFullExactDateTime,
@@ -472,6 +473,16 @@ export const WatchPage: React.FC<WatchPageProps> = ({
         { followersCount: increment(delta) },
         { merge: true }
       );
+      if (nextFollow && publisherId !== currentUser.id) {
+        sendNotification({
+          recipientId: publisherId,
+          actor: currentUser,
+          type: 'follow',
+          title: `${currentUser.username} followed you`,
+          message: 'Tap to view their profile.',
+          targetUserId: currentUser.id,
+        });
+      }
     } catch (err) {
       setIsFollowing(!nextFollow);
       setPublisherProfile((prev) =>
@@ -499,6 +510,16 @@ export const WatchPage: React.FC<WatchPageProps> = ({
 
     try {
       await dbVote(currentUser.id, post.id, 'post', 'up');
+      if (!prevLoved && publisherId && publisherId !== currentUser.id) {
+        sendNotification({
+          recipientId: publisherId,
+          actor: currentUser,
+          type: 'like',
+          title: `${currentUser.username} liked your video`,
+          message: post.title,
+          targetPostId: post.id,
+        });
+      }
     } catch (err) {
       setIsLoved(prevLoved);
       handleFirestoreError(err, OperationType.WRITE, `votes/${currentUser.id}_${post.id}`);
@@ -582,6 +603,16 @@ export const WatchPage: React.FC<WatchPageProps> = ({
     try {
       await dbAddComment(post.id, trimmed, currentUser, null);
       setCommentText('');
+      if (publisherId && publisherId !== currentUser.id) {
+        sendNotification({
+          recipientId: publisherId,
+          actor: currentUser,
+          type: 'comment',
+          title: `${currentUser.username} commented`,
+          message: trimmed,
+          targetPostId: post.id,
+        });
+      }
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, 'comments');
       setCommentError('Could not post your comment. Please try again.');

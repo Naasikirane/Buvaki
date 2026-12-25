@@ -18,6 +18,7 @@
         "country": { "type": "string" },
         "preferredLanguage": { "type": "string" },
         "followingIds": { "type": "array", "items": { "type": "string" } },
+        "followersCount": { "type": "number" },
         "savedPostIds": { "type": "array", "items": { "type": "string" } },
         "createdAt": { "type": "string" }
       },
@@ -148,6 +149,26 @@
         "country": { "type": "string", "maxLength": 2 }
       },
       "required": ["query", "normalized", "terms", "count", "lastSearchedAt"]
+    },
+    "notifications": {
+      "title": "User Notification",
+      "description": "Real-time notifications for follows, loves, and comments",
+      "type": "object",
+      "properties": {
+        "recipientId": { "type": "string" },
+        "actorId": { "type": "string" },
+        "actorName": { "type": "string", "maxLength": 60 },
+        "actorAvatar": { "type": "string", "maxLength": 500 },
+        "type": { "type": "string" },
+        "title": { "type": "string", "maxLength": 120 },
+        "message": { "type": "string", "maxLength": 240 },
+        "read": { "type": "boolean" },
+        "timestamp": { "type": "string" },
+        "createdAtEpoch": { "type": "number" },
+        "targetPostId": { "type": "string" },
+        "targetUserId": { "type": "string" }
+      },
+      "required": ["recipientId", "actorId", "actorName", "type", "title", "message", "read", "timestamp", "createdAtEpoch"]
     }
   },
   "securityRules": [
@@ -179,6 +200,11 @@
     {
       "collection": "chatMessages",
       "read": "true",
+      "write": "request.auth != null"
+    },
+    {
+      "collection": "notifications",
+      "read": "request.auth != null && resource.data.recipientId == request.auth.uid",
       "write": "request.auth != null"
     }
   ]

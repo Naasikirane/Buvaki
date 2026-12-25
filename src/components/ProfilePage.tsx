@@ -1,14 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import {
+  arrayRemove,
+  arrayUnion,
   collection,
   doc,
   getDoc,
   getDocs,
+  increment,
   limit,
   query,
+  setDoc,
+  updateDoc,
   where,
 } from 'firebase/firestore';
 import {
+  Bookmark,
   ChevronLeft,
   Film,
   Heart,
@@ -19,6 +25,7 @@ import {
   Play,
   Plus,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
 import { Post, User } from '../types';
@@ -29,6 +36,7 @@ import {
   isMockOrTestPostId,
   OperationType,
 } from '../lib/firebase';
+import { sendNotification } from '../lib/notifications';
 import { deduplicatePosts } from '../lib/postUtils';
 import {
   formatFullExactDateTime,
@@ -43,6 +51,8 @@ import {
   WatchHistoryEntry,
 } from '../lib/watchHistory';
 
+type ProfileTab = 'videos' | 'saved' | 'following';
+
 interface ProfilePageProps {
   profileUserId?: string;
   currentUser: User | null;
@@ -50,6 +60,8 @@ interface ProfilePageProps {
   onEditProfile: () => void;
   onUploadVideo: () => void;
   onSelectPost: (post: Post) => void;
+  onOpenProfile?: (userId: string) => void;
+  onSignIn?: () => Promise<void>;
 }
 
 function formatCompactCount(count: number): string {
@@ -101,11 +113,14 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   onEditProfile,
   onUploadVideo,
   onSelectPost,
+  onOpenProfile,
+  onSignIn,
 }) => {
   const targetUserId = profileUserId || currentUser?.id || '';
   const isOwnProfile = Boolean(currentUser && targetUserId === currentUser.id);
 
   const [fetchedProfile, setFetchedProfile] = useState<User | null>(null);
+  const [ownUserDoc, setOwnUserDoc] = useState<User | null>(null);
   const [isLoadingProfile, setIsLoadingProfile] = useState(
     !isOwnProfile && Boolean(targetUserId)
   );
@@ -125,10 +140,27 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  const [activeTab, setActiveTab] = useState<ProfileTab>('videos');
   const [showHistory, setShowHistory] = useState(false);
   const [historyItems, setHistoryItems] = useState<WatchHistoryEntry[]>([]);
 
-  const profile = isOwnProfile ? currentUser : fetchedProfile;
+  const [savedPostIds, setSavedPostIds] = useState<string[]>([]);
+  const [savedVideos, setSavedVideos] = useState<Post[]>([]);
+  const [isLoadingSaved, setIsLoadingSaved] = useState(false);
+
+  const [followingIds, setFollowingIds] = useState<string[]>([]);
+  const [followingUsers, setFollowingUsers] = useState<User[]>([]);
+  const [isLoadingFollowing, setIsLoadingFollowing] = useState(false);
+  const [isTogglingProfileFollow, setIsTogglingProfileFollow] = useState(false);
+
+  const profile = isOwnProfile
+    ? ownUserDoc
+      ? { ...currentUser, ...ownUserDoc }
+      : currentUser
+    : fetchedProfile;
+  const isFollowingTarget = Boolean(
+    !isOwnProfile && currentUser && targetUserId && followingIds.includes(targetUserId)
+  );
 
   const openDeleteModal = (post: Post) => {
     setOpenMenuPostId(null);
@@ -204,6 +236,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   useEffect(() => {
     if (!isOwnProfile) {
       setShowHistory(false);
+      setActiveTab('videos');
     }
   }, [isOwnProfile, targetUserId]);
 
@@ -212,6 +245,91 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       setHistoryItems(getWatchHistory());
     }
   }, [showHistory, isOwnProfile]);
+
+  // Fetch current user's fresh Firestore doc once (followersCount, savedPostIds, followingIds)
+  useEffect(() => {
+    let cancelled = false;
+    if (!currentUser?.id) {
+      setOwnUserDoc(null);
+      setSavedPostIds([]);
+      setFollowingIds([]);
+      return;
+    }
+    getDoc(doc(db, 'users', currentUser.id))
+      .then((snap) => {
+        if (cancelled || !snap.exists()) return;
+        const data = { id: snap.id, ...snap.data() } as User;
+        setOwnUserDoc(data);
+        setSavedPostIds(Array.isArray(data.savedPostIds) ? data.savedPostIds : []);
+        setFollowingIds(Array.isArray(data.followingIds) ? data.followingIds : []);
+      })
+      .catch((err) => {
+        handleFirestoreError(err, OperationType.GET, `users/${currentUser.id}`);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser?.id]);
+
+  // Load saved videos when Saved tab is opened
+  useEffect(() => {
+    if (!isOwnProfile || activeTab !== 'saved' || showHistory) return;
+    let cancelled = false;
+    const ids = savedPostIds.slice(0, 30);
+    if (ids.length === 0) {
+      setSavedVideos([]);
+      setIsLoadingSaved(false);
+      return;
+    }
+    setIsLoadingSaved(true);
+    Promise.all(
+      ids.map((id) =>
+        getDoc(doc(db, 'posts', id))
+          .then((snap) => (snap.exists() ? ({ id: snap.id, ...snap.data() } as Post) : null))
+          .catch(() => null)
+      )
+    )
+      .then((list) => {
+        if (cancelled) return;
+        setSavedVideos(list.filter((p): p is Post => Boolean(p)));
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingSaved(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOwnProfile, activeTab, showHistory, savedPostIds]);
+
+  // Load followed creators when Following tab is opened
+  useEffect(() => {
+    if (!isOwnProfile || activeTab !== 'following' || showHistory) return;
+    let cancelled = false;
+    const ids = followingIds.slice(0, 30);
+    if (ids.length === 0) {
+      setFollowingUsers([]);
+      setIsLoadingFollowing(false);
+      return;
+    }
+    setIsLoadingFollowing(true);
+    Promise.all(
+      ids.map((id) =>
+        getDoc(doc(db, 'users', id))
+          .then((snap) => (snap.exists() ? ({ id: snap.id, ...snap.data() } as User) : null))
+          .catch(() => null)
+      )
+    )
+      .then((list) => {
+        if (cancelled) return;
+        setFollowingUsers(list.filter((u): u is User => Boolean(u)));
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingFollowing(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOwnProfile, activeTab, showHistory, followingIds]);
 
   const handleToggleHistory = () => {
     setShowHistory((prev) => {
@@ -228,6 +346,94 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const handleClearHistory = () => {
     clearWatchHistory();
     setHistoryItems([]);
+  };
+
+  const handleUnsaveVideo = async (postId: string) => {
+    if (!currentUser) return;
+    setSavedPostIds((prev) => prev.filter((id) => id !== postId));
+    setSavedVideos((prev) => prev.filter((p) => p.id !== postId));
+    try {
+      await setDoc(
+        doc(db, 'users', currentUser.id),
+        { savedPostIds: arrayRemove(postId) },
+        { merge: true }
+      );
+      await updateDoc(doc(db, 'posts', postId), {
+        bookmarkCount: increment(-1),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `posts/${postId}`);
+    }
+  };
+
+  const handleUnfollowCreator = async (creatorId: string) => {
+    if (!currentUser) return;
+    setFollowingIds((prev) => prev.filter((id) => id !== creatorId));
+    setFollowingUsers((prev) => prev.filter((u) => u.id !== creatorId));
+    try {
+      await setDoc(
+        doc(db, 'users', currentUser.id),
+        { followingIds: arrayRemove(creatorId) },
+        { merge: true }
+      );
+      await setDoc(
+        doc(db, 'users', creatorId),
+        { followersCount: increment(-1) },
+        { merge: true }
+      );
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `users/${creatorId}`);
+    }
+  };
+
+  const handleToggleFollowProfile = async () => {
+    if (!targetUserId || isOwnProfile) return;
+    if (!currentUser) {
+      await onSignIn?.();
+      return;
+    }
+    if (isTogglingProfileFollow) return;
+    const nextFollow = !isFollowingTarget;
+    const delta = nextFollow ? 1 : -1;
+    setFollowingIds((prev) =>
+      nextFollow ? Array.from(new Set([...prev, targetUserId])) : prev.filter((id) => id !== targetUserId)
+    );
+    setFetchedProfile((prev) =>
+      prev ? { ...prev, followersCount: Math.max(0, (prev.followersCount || 0) + delta) } : prev
+    );
+    setIsTogglingProfileFollow(true);
+    try {
+      await setDoc(
+        doc(db, 'users', currentUser.id),
+        { followingIds: nextFollow ? arrayUnion(targetUserId) : arrayRemove(targetUserId) },
+        { merge: true }
+      );
+      await setDoc(
+        doc(db, 'users', targetUserId),
+        { followersCount: increment(delta) },
+        { merge: true }
+      );
+      if (nextFollow) {
+        sendNotification({
+          recipientId: targetUserId,
+          actor: currentUser,
+          type: 'follow',
+          title: `${currentUser.username} followed you`,
+          message: 'Tap to view their profile.',
+          targetUserId: currentUser.id,
+        });
+      }
+    } catch (err) {
+      setFollowingIds((prev) =>
+        nextFollow ? prev.filter((id) => id !== targetUserId) : Array.from(new Set([...prev, targetUserId]))
+      );
+      setFetchedProfile((prev) =>
+        prev ? { ...prev, followersCount: Math.max(0, (prev.followersCount || 0) - delta) } : prev
+      );
+      handleFirestoreError(err, OperationType.UPDATE, `users/${targetUserId}`);
+    } finally {
+      setIsTogglingProfileFollow(false);
+    }
   };
 
   // Load target user profile when viewing someone else
@@ -416,15 +622,21 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               <h1 className="text-xl sm:text-2xl font-bold text-[#0f0f0f] tracking-tight truncate">
                 {displayName}
               </h1>
-              {displayHandle && (
-                <p className="text-sm text-[#606060] truncate mt-0.5">
-                  {displayHandle}
+              <p className="text-sm text-[#606060] truncate mt-0.5 tabular-nums">
+                {displayHandle}
+                {displayHandle && ' · '}
+                {formatCompactCount(Math.max(0, profile.followersCount || 0))}{' '}
+                {Math.max(0, profile.followersCount || 0) === 1 ? 'follower' : 'followers'}
+              </p>
+              {profile.bio && profile.bio.trim() && (
+                <p className="mt-2 text-sm text-[#0f0f0f]/80 max-w-2xl leading-relaxed whitespace-pre-line break-words">
+                  {profile.bio.trim()}
                 </p>
               )}
             </div>
           </div>
 
-          {isOwnProfile && (
+          {isOwnProfile ? (
             <div className="flex items-center gap-2 self-start sm:self-end sm:mb-1 shrink-0">
               <button
                 type="button"
@@ -448,10 +660,70 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 <span>Update profile</span>
               </button>
             </div>
+          ) : (
+            <button
+              type="button"
+              onClick={handleToggleFollowProfile}
+              disabled={isTogglingProfileFollow}
+              className={`self-start sm:self-end sm:mb-1 h-9 px-5 rounded-[10px] text-sm font-semibold inline-flex items-center gap-1.5 transition-colors shrink-0 disabled:opacity-60 ${
+                isFollowingTarget
+                  ? 'bg-[#f2f2f2] hover:bg-[#e5e5e5] text-[#0f0f0f]'
+                  : 'bg-[#0f0f0f] hover:bg-[#272727] text-white'
+              }`}
+            >
+              {isFollowingTarget ? (
+                <span>Following</span>
+              ) : (
+                <>
+                  <Plus className="w-4 h-4 stroke-[2.5]" />
+                  <span>Follow</span>
+                </>
+              )}
+            </button>
           )}
         </div>
 
-        {/* Uploaded Videos or Watch History */}
+        {/* Own-Profile Section Tabs: Videos, Saved, Following */}
+        {isOwnProfile && !showHistory && (
+          <div
+            role="tablist"
+            aria-label="Profile sections"
+            className="pt-4 flex items-center gap-2 overflow-x-auto no-scrollbar"
+          >
+            {(
+              [
+                { id: 'videos', label: 'Videos', count: videos.length },
+                { id: 'saved', label: 'Saved', count: savedPostIds.length },
+                { id: 'following', label: 'Following', count: followingIds.length },
+              ] as Array<{ id: ProfileTab; label: string; count: number }>
+            ).map((tab) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`h-8 px-3.5 rounded-[8px] text-[13px] font-medium whitespace-nowrap inline-flex items-center gap-1.5 transition-colors shrink-0 ${
+                    isActive
+                      ? 'bg-[#0f0f0f] text-white'
+                      : 'bg-[#f2f2f2] hover:bg-[#e5e5e5] text-[#0f0f0f]'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  {tab.count > 0 && (
+                    <span className={`text-[11px] tabular-nums ${isActive ? 'text-white/75' : 'text-[#606060]'}`}>
+                      {tab.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Uploaded Videos, Saved, Following, or Watch History */}
         {showHistory && isOwnProfile ? (
           <div className="pt-6">
             <div className="flex items-center justify-between gap-4 mb-4">
@@ -492,6 +764,114 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                     onSelect={() => onSelectPost(historyEntryToPost(entry))}
                     onRemove={() => handleRemoveHistoryItem(entry.id)}
                   />
+                ))}
+              </div>
+            )}
+          </div>
+        ) : isOwnProfile && activeTab === 'saved' ? (
+          <div className="pt-6">
+            <h2 className="text-sm font-semibold text-[#0f0f0f] mb-4">Saved videos</h2>
+            {isLoadingSaved ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-8">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div key={i} className="space-y-2.5" aria-hidden="true">
+                    <div className="aspect-video w-full rounded-[10px] bg-[#f2f2f2] animate-pulse" />
+                    <div className="h-4 w-4/5 rounded bg-[#f2f2f2] animate-pulse" />
+                    <div className="h-3.5 w-2/5 rounded bg-[#f2f2f2] animate-pulse" />
+                  </div>
+                ))}
+              </div>
+            ) : savedVideos.length === 0 ? (
+              <div className="py-14 text-center max-w-sm mx-auto">
+                <div className="w-12 h-12 rounded-[10px] bg-[#f2f2f2] flex items-center justify-center mx-auto mb-3.5">
+                  <Bookmark className="w-6 h-6 text-[#ff235a]" />
+                </div>
+                <p className="text-sm font-semibold text-[#0f0f0f]">No saved videos yet</p>
+                <p className="mt-1 text-xs text-[#606060]">
+                  Tap Save on any video to bookmark it here for later.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-8">
+                {savedVideos.map((video, index) => (
+                  <SavedVideoCard
+                    key={video.id}
+                    post={video}
+                    isAboveFold={index < 4}
+                    onSelect={() => onSelectPost(video)}
+                    onRemove={() => handleUnsaveVideo(video.id)}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        ) : isOwnProfile && activeTab === 'following' ? (
+          <div className="pt-6">
+            <h2 className="text-sm font-semibold text-[#0f0f0f] mb-4">Following</h2>
+            {isLoadingFollowing ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <div key={i} className="h-20 rounded-[12px] bg-[#f2f2f2] animate-pulse" />
+                ))}
+              </div>
+            ) : followingUsers.length === 0 ? (
+              <div className="py-14 text-center max-w-sm mx-auto">
+                <div className="w-12 h-12 rounded-[10px] bg-[#f2f2f2] flex items-center justify-center mx-auto mb-3.5">
+                  <Users className="w-6 h-6 text-[#ff235a]" />
+                </div>
+                <p className="text-sm font-semibold text-[#0f0f0f]">Not following anyone yet</p>
+                <p className="mt-1 text-xs text-[#606060]">
+                  Follow creators on their videos or profiles to see them here.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {followingUsers.map((creator) => (
+                  <div
+                    key={creator.id}
+                    className="flex items-center justify-between gap-3 p-3.5 rounded-[12px] border border-[#0f0f0f]/10 bg-white"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onOpenProfile?.(creator.id)}
+                      className="flex items-center gap-3 min-w-0 flex-1 text-left group"
+                    >
+                      {creator.avatar ? (
+                        <img
+                          src={creator.avatar}
+                          alt={creator.username}
+                          width={44}
+                          height={44}
+                          referrerPolicy="no-referrer"
+                          className="w-11 h-11 rounded-full object-cover shrink-0 ring-1 ring-black/8"
+                        />
+                      ) : (
+                        <div className="w-11 h-11 rounded-full bg-[#0f0f0f] text-white flex items-center justify-center text-sm font-semibold shrink-0">
+                          {getInitials(creator.username)}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-[#0f0f0f] truncate group-hover:underline">
+                          {creator.username}
+                        </p>
+                        <p className="text-xs text-[#606060] truncate tabular-nums">
+                          {creator.handle}
+                          {creator.followersCount
+                            ? ` · ${formatCompactCount(creator.followersCount)} ${
+                                creator.followersCount === 1 ? 'follower' : 'followers'
+                              }`
+                            : ''}
+                        </p>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleUnfollowCreator(creator.id)}
+                      className="h-8 px-3 rounded-[8px] bg-[#f2f2f2] hover:bg-[#e5e5e5] text-[#0f0f0f] text-xs font-medium shrink-0 transition-colors"
+                    >
+                      Unfollow
+                    </button>
+                  </div>
                 ))}
               </div>
             )}
@@ -907,6 +1287,94 @@ const HistoryVideoCard: React.FC<HistoryVideoCardProps> = ({
           }}
           aria-label={`Remove ${entry.title} from watch history`}
           title="Remove from history"
+          className="w-7 h-7 -mr-1 rounded-full flex items-center justify-center text-[#606060] hover:text-[#0f0f0f] hover:bg-[#f2f2f2] transition-colors shrink-0 focus:outline-none"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+    </article>
+  );
+};
+
+interface SavedVideoCardProps {
+  post: Post;
+  isAboveFold?: boolean;
+  onSelect: () => void;
+  onRemove: () => void;
+}
+
+const SavedVideoCard: React.FC<SavedVideoCardProps> = ({
+  post,
+  isAboveFold = false,
+  onSelect,
+  onRemove,
+}) => {
+  const [thumbFailed, setThumbFailed] = useState(false);
+  const thumbnailSrc = post.imageUrl || '';
+
+  return (
+    <article className="group flex flex-col min-w-0 relative">
+      <button
+        type="button"
+        onClick={onSelect}
+        className="text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0f0f0f] focus-visible:ring-offset-2 rounded-[10px]"
+        aria-label={`Watch ${post.title}`}
+      >
+        <div className="relative aspect-video w-full rounded-[10px] overflow-hidden bg-[#f2f2f2] ring-1 ring-inset ring-black/5">
+          {thumbnailSrc && !thumbFailed ? (
+            <img
+              src={thumbnailSrc}
+              alt={post.title}
+              width={640}
+              height={360}
+              loading={isAboveFold ? 'eager' : 'lazy'}
+              decoding="async"
+              referrerPolicy="no-referrer"
+              onError={() => setThumbFailed(true)}
+              className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.025]"
+            />
+          ) : (
+            <div className="w-full h-full bg-[#1c1f26] flex items-center justify-center">
+              <Film className="w-7 h-7 text-white/40" />
+            </div>
+          )}
+
+          <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors duration-200 flex items-center justify-center">
+            <span className="w-10 h-10 rounded-[10px] bg-black/75 text-white flex items-center justify-center opacity-0 scale-95 group-hover:opacity-100 group-hover:scale-100 transition-all duration-200">
+              <Play className="w-4 h-4 fill-[#ff235a] text-[#ff235a] translate-x-0.5" />
+            </span>
+          </div>
+
+          {post.duration && post.duration.trim() && (
+            <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded-[6px] bg-black/80 text-white text-[12px] font-medium leading-none tabular-nums">
+              {post.duration}
+            </span>
+          )}
+        </div>
+      </button>
+
+      <div className="mt-2.5 flex items-start justify-between gap-2 min-w-0">
+        <button
+          type="button"
+          onClick={onSelect}
+          className="flex-1 min-w-0 text-left focus:outline-none"
+        >
+          <h3 className="text-[14px] leading-[1.35] font-semibold text-[#0f0f0f] line-clamp-2 tracking-[-0.01em] group-hover:text-black">
+            {post.title}
+          </h3>
+          <p className="mt-1 text-[12px] text-[#606060] truncate">
+            {post.author?.username || 'Creator'}
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove();
+          }}
+          aria-label={`Remove ${post.title} from saved`}
+          title="Remove bookmark"
           className="w-7 h-7 -mr-1 rounded-full flex items-center justify-center text-[#606060] hover:text-[#0f0f0f] hover:bg-[#f2f2f2] transition-colors shrink-0 focus:outline-none"
         >
           <X className="w-4 h-4" />

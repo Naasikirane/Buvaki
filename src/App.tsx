@@ -15,6 +15,13 @@ const ProfileSetupModal = lazy(() =>
 const ProfilePage = lazy(() =>
   import('./components/ProfilePage').then((m) => ({ default: m.ProfilePage }))
 );
+const NotificationsModal = lazy(() =>
+  import('./components/NotificationsModal').then((m) => ({ default: m.NotificationsModal }))
+);
+const LegalPage = lazy(() =>
+  import('./components/LegalPage').then((m) => ({ default: m.LegalPage }))
+);
+import type { LegalPageType } from './components/LegalPage';
 import {
   Post,
   User,
@@ -29,16 +36,26 @@ import {
   isUnauthenticatedProfile,
   subscribeToAuthState,
 } from './lib/firebase';
+import {
+  markAllNotificationsRead,
+  markNotificationRead,
+  subscribeToNotifications,
+} from './lib/notifications';
 
 type AppRoute =
   | { page: 'home' }
   | { page: 'create' }
   | { page: 'watch'; postId: string }
-  | { page: 'profile'; userId?: string };
+  | { page: 'profile'; userId?: string }
+  | { page: 'legal'; doc: LegalPageType };
 
 function getRouteFromPath(pathname: string): AppRoute {
   if (pathname === '/create') return { page: 'create' };
   if (pathname === '/profile') return { page: 'profile' };
+  if (pathname === '/about') return { page: 'legal', doc: 'about' };
+  if (pathname === '/contact') return { page: 'legal', doc: 'contact' };
+  if (pathname === '/privacy') return { page: 'legal', doc: 'privacy' };
+  if (pathname === '/terms') return { page: 'legal', doc: 'terms' };
   const profileMatch = pathname.match(/^\/profile\/([^/]+)$/);
   if (profileMatch) {
     return { page: 'profile', userId: decodeURIComponent(profileMatch[1]) };
@@ -89,18 +106,17 @@ export default function App() {
     localStorage.setItem('buvaki_watch_tab', tab);
   }, []);
 
-  const [notifications] = useState<NotificationItem[]>(() => {
-    const saved = localStorage.getItem('buvaki_notifs');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      } catch {
-        return [];
-      }
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+
+  useEffect(() => {
+    if (!currentUser?.id) {
+      setNotifications([]);
+      return;
     }
-    return [];
-  });
+    const unsub = subscribeToNotifications(currentUser.id, setNotifications);
+    return unsub;
+  }, [currentUser?.id]);
 
   const [selectedLanguage] = useState<SupportedLanguage>(() => {
     const savedLangCode = localStorage.getItem('buvaki_selected_lang');
@@ -124,6 +140,8 @@ export default function App() {
         : '/profile';
     } else if (nextRoute.page === 'watch') {
       targetPath = `/watch/${encodeURIComponent(nextRoute.postId)}`;
+    } else if (nextRoute.page === 'legal') {
+      targetPath = `/${nextRoute.doc}`;
     }
     if (window.location.pathname !== targetPath) {
       window.history.pushState(nextRoute, '', targetPath);
@@ -223,7 +241,7 @@ export default function App() {
           currentUser={currentUser}
           selectedLanguage={selectedLanguage}
           onOpenCreatePost={() => navigateTo({ page: 'create' })}
-          onOpenNotifications={() => {}}
+          onOpenNotifications={() => setIsNotificationsOpen(true)}
           onOpenProfile={() => navigateTo({ page: 'profile' })}
           onOpenAuth={handleSignIn}
           onSignOut={handleSignOut}
@@ -253,6 +271,10 @@ export default function App() {
               onSelectPost={(post) =>
                 navigateTo({ page: 'watch', postId: post.id }, post)
               }
+              onOpenProfile={(userId) =>
+                navigateTo({ page: 'profile', userId })
+              }
+              onSignIn={handleSignIn}
             />
           </Suspense>
         ) : route.page === 'watch' ? (
@@ -274,6 +296,14 @@ export default function App() {
               isSigningIn={isSigningIn}
             />
           </Suspense>
+        ) : route.page === 'legal' ? (
+          <Suspense fallback={<div className="min-h-screen pt-14 bg-white" />}>
+            <LegalPage
+              page={route.doc}
+              onBack={() => navigateTo({ page: 'home' })}
+              onNavigate={(doc) => navigateTo({ page: 'legal', doc })}
+            />
+          </Suspense>
         ) : (
           <HomeGrid
             currentUser={currentUser}
@@ -282,9 +312,38 @@ export default function App() {
             onSelectPost={(post) =>
               navigateTo({ page: 'watch', postId: post.id }, post)
             }
+            onOpenLegal={(doc) => navigateTo({ page: 'legal', doc })}
           />
         )}
       </main>
+
+      {isNotificationsOpen && (
+        <Suspense fallback={null}>
+          <NotificationsModal
+            currentUser={currentUser}
+            notifications={notifications}
+            onClose={() => setIsNotificationsOpen(false)}
+            onMarkAllRead={() => {
+              markAllNotificationsRead(notifications);
+              setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+            }}
+            onSelectNotification={(notif) => {
+              if (!notif.read && notif.id) {
+                markNotificationRead(notif.id);
+                setNotifications((prev) =>
+                  prev.map((n) => (n.id === notif.id ? { ...n, read: true } : n))
+                );
+              }
+              if (notif.targetPostId) {
+                navigateTo({ page: 'watch', postId: notif.targetPostId });
+              } else if (notif.targetUserId) {
+                navigateTo({ page: 'profile', userId: notif.targetUserId });
+              }
+            }}
+            onSignIn={handleSignIn}
+          />
+        </Suspense>
+      )}
 
       {isEditingProfile && currentUser && (
         <Suspense fallback={null}>

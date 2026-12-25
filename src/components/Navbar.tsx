@@ -74,11 +74,24 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [draftQuery, setDraftQuery] = useState<string>(searchQuery || '');
   const [recentSearches, setRecentSearches] = useState<string[]>(() => getRecentSearches());
   const [communitySearches, setCommunitySearches] = useState<AggregatedSearchEntry[]>([]);
+  const [isListeningVoice, setIsListeningVoice] = useState(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const recognitionRef = useRef<any>(null);
   const searchBoxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setDraftQuery(searchQuery || '');
   }, [searchQuery]);
+
+  useEffect(() => {
+    return () => {
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // Ignore cleanup errors
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -138,6 +151,85 @@ export const Navbar: React.FC<NavbarProps> = ({
   const handleRemoveRecent = useCallback((text: string) => {
     setRecentSearches(removeRecentSearch(text));
   }, []);
+
+  const handleToggleVoiceSearch = useCallback(() => {
+    setVoiceError(null);
+    if (isListeningVoice && recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // Ignore
+      }
+      setIsListeningVoice(false);
+      return;
+    }
+
+    const w = window as unknown as {
+      SpeechRecognition?: any;
+      webkitSpeechRecognition?: any;
+    };
+    const SpeechRecognitionCtor = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!SpeechRecognitionCtor) {
+      setVoiceError('Voice search is not supported in this browser.');
+      window.setTimeout(() => setVoiceError(null), 3500);
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognitionCtor();
+      recognition.lang = selectedLanguage?.code || navigator.language || 'en-US';
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
+      recognitionRef.current = recognition;
+
+      let latestTranscript = '';
+
+      recognition.onstart = () => {
+        setIsListeningVoice(true);
+        setIsSearchFocused(true);
+      };
+
+      recognition.onresult = (event: any) => {
+        let finalText = '';
+        let interimText = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const chunk = event.results[i][0]?.transcript || '';
+          if (event.results[i].isFinal) {
+            finalText += chunk;
+          } else {
+            interimText += chunk;
+          }
+        }
+        latestTranscript = (finalText || interimText).trim();
+        if (latestTranscript) {
+          setDraftQuery(latestTranscript);
+        }
+        if (finalText.trim()) {
+          handleSubmitSearch(finalText.trim());
+        }
+      };
+
+      recognition.onerror = (event: any) => {
+        setIsListeningVoice(false);
+        if (event?.error === 'not-allowed' || event?.error === 'service-not-allowed') {
+          setVoiceError('Microphone access was blocked.');
+        } else if (event?.error !== 'aborted' && event?.error !== 'no-speech') {
+          setVoiceError('Could not capture voice search.');
+        }
+        window.setTimeout(() => setVoiceError(null), 3500);
+      };
+
+      recognition.onend = () => {
+        setIsListeningVoice(false);
+      };
+
+      recognition.start();
+    } catch {
+      setIsListeningVoice(false);
+      setVoiceError('Could not start voice search.');
+      window.setTimeout(() => setVoiceError(null), 3500);
+    }
+  }, [isListeningVoice, selectedLanguage?.code, handleSubmitSearch]);
 
   return (
     <>
@@ -336,20 +428,33 @@ export const Navbar: React.FC<NavbarProps> = ({
               )}
             </div>
             
-            {/* YouTube Microphone Button */}
-            <button
-              onClick={() => {
-                if (searchQuery) setSearchQuery('');
-              }}
-              className={`w-10 h-10 ml-3 rounded-[10px] flex items-center justify-center shrink-0 transition-colors ${
-                theme === 'dark'
-                  ? 'bg-[#222222] hover:bg-[#272727] text-white'
-                  : 'bg-[#f2f2f2] hover:bg-[#e5e5e5] text-[#0f0f0f]'
-              }`}
-              title="Search with your voice"
-            >
-              <Mic className="w-5 h-5 stroke-[1.75]" />
-            </button>
+            {/* Voice Search Microphone Button */}
+            <div className="relative ml-3 shrink-0">
+              <button
+                type="button"
+                onClick={handleToggleVoiceSearch}
+                aria-pressed={isListeningVoice}
+                aria-label={isListeningVoice ? 'Stop voice search' : 'Search with your voice'}
+                title={isListeningVoice ? 'Listening... click to stop' : 'Search with your voice'}
+                className={`w-10 h-10 rounded-[10px] flex items-center justify-center transition-colors ${
+                  isListeningVoice
+                    ? 'bg-[#ff235a] text-white animate-pulse'
+                    : theme === 'dark'
+                    ? 'bg-[#222222] hover:bg-[#272727] text-white'
+                    : 'bg-[#f2f2f2] hover:bg-[#e5e5e5] text-[#0f0f0f]'
+                }`}
+              >
+                <Mic className="w-5 h-5 stroke-[1.75]" />
+              </button>
+              {voiceError && (
+                <div
+                  role="status"
+                  className="absolute top-12 right-0 w-56 px-3 py-2 rounded-[10px] bg-[#0f0f0f] text-white text-xs shadow-lg z-50"
+                >
+                  {voiceError}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Right: Quick Actions (Create, Notifications, Profile/Auth, and More) */}
