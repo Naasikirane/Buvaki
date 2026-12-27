@@ -9,6 +9,7 @@ import {
 } from 'firebase/firestore';
 import { Film, HardDriveDownload, Heart, Play, RefreshCw } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { OfflineSpiderGame } from './OfflineSpiderGame';
 import { Post, User } from '../types';
 import {
   db,
@@ -371,8 +372,10 @@ export const HomeGrid: React.FC<HomeGridProps> = ({
             return isLongformVideoPost(p);
           });
         const deduped = deduplicatePosts(raw);
-        setPosts(deduped);
-        writeCachedHomePosts(deduped);
+        if (deduped.length > 0 || navigator.onLine) {
+          setPosts(deduped);
+          writeCachedHomePosts(deduped);
+        }
         setIsLoading(false);
         setLoadError(null);
       },
@@ -450,8 +453,8 @@ export const HomeGrid: React.FC<HomeGridProps> = ({
     <section className="w-full pt-14 bg-white min-h-screen flex flex-col">
       {/* Main Longs Grid Container */}
       <div className="w-full max-w-[1920px] mx-auto px-4 sm:px-5 lg:px-6 pt-4 pb-8 flex-1 flex flex-col">
-        {/* Feed Ranking Tabs (hidden while actively searching) */}
-        {searchQuery.trim().length === 0 && (
+        {/* Feed Ranking Tabs (hidden while searching or offline) */}
+        {isOnline && searchQuery.trim().length === 0 && (
           <div
             role="tablist"
             aria-label="Feed ranking"
@@ -486,7 +489,7 @@ export const HomeGrid: React.FC<HomeGridProps> = ({
         )}
 
         {/* Search Feedback Line */}
-        {searchQuery.trim().length > 0 && !isLoading && !loadError && (
+        {isOnline && searchQuery.trim().length > 0 && !isLoading && !loadError && (
           <div className="mb-5 flex items-center justify-between gap-3 text-sm text-[#606060]">
             <p className="min-w-0 truncate tabular-nums">
               {filteredPosts.length === 0
@@ -503,16 +506,20 @@ export const HomeGrid: React.FC<HomeGridProps> = ({
           </div>
         )}
 
-        {/* Error State */}
-        {loadError && !isLoading && (
+        {/* Offline Screen with Falling Spider Artwork & 2D Runner Game */}
+        {!isOnline && (
+          <OfflineSpiderGame
+            onOpenDownloads={onOpenDownloads}
+            onRetry={() => setRetryToken((t) => t + 1)}
+          />
+        )}
+
+        {/* Error State (Online errors only — offline handled by OfflineSpiderGame) */}
+        {loadError && !isLoading && isOnline && (
           <div className="my-12 max-w-md mx-auto text-center">
-            <p className="text-base font-semibold text-[#0f0f0f]">
-              {!isOnline ? 'You’re offline' : loadError}
-            </p>
+            <p className="text-base font-semibold text-[#0f0f0f]">{loadError}</p>
             <p className="mt-1 text-xs text-[#606060]">
-              {!isOnline
-                ? 'Open Downloads to watch videos saved on this browser.'
-                : 'Check your connection and try again.'}
+              Check your connection and try again.
             </p>
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
               {onOpenDownloads && (
@@ -538,7 +545,7 @@ export const HomeGrid: React.FC<HomeGridProps> = ({
         )}
 
         {/* Loading Skeleton */}
-        {isLoading && (
+        {isLoading && isOnline && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-8">
             {Array.from({ length: 8 }).map((_, i) => (
               <CardSkeleton key={i} />
@@ -547,7 +554,7 @@ export const HomeGrid: React.FC<HomeGridProps> = ({
         )}
 
         {/* Empty State */}
-        {!isLoading && !loadError && filteredPosts.length === 0 && (
+        {isOnline && !isLoading && !loadError && filteredPosts.length === 0 && (
           <div className="my-16 max-w-sm mx-auto text-center">
             <div className="w-12 h-12 rounded-[10px] bg-[#f2f2f2] flex items-center justify-center mx-auto mb-4">
               <Film className="w-6 h-6 text-[#ff235a]" />
@@ -573,7 +580,7 @@ export const HomeGrid: React.FC<HomeGridProps> = ({
         )}
 
         {/* Responsive Widescreen Video Grid */}
-        {!isLoading && !loadError && filteredPosts.length > 0 && (
+        {isOnline && !isLoading && !loadError && filteredPosts.length > 0 && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-8">
             {filteredPosts.map((post, index) => (
               <VideoCard

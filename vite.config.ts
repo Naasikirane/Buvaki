@@ -55,7 +55,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,svg,woff,woff2,png}'],
+          globPatterns: ['**/*.{js,css,html,ico,svg,woff,woff2,png,jpg}'],
           globIgnores: [
             '**/assets/aistudio/**',
             '**/uploads/**',
