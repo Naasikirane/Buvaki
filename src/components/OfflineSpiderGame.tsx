@@ -1,13 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  HardDriveDownload,
-  Play,
-  RefreshCw,
-  RotateCcw,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
-import spiderFallImg from '../assets/images/spider_offline_fall_1798399661187.jpg';
+import { RotateCcw } from 'lucide-react';
 
 type GameState = 'TITLE_MENU' | 'PLAYING' | 'GAME_OVER';
 
@@ -22,54 +14,33 @@ interface Obstacle {
   width: number;
   height: number;
   variant: 0 | 1 | 2;
-  sparkPhase: number;
 }
 
 interface Pickup {
   x: number;
   y: number;
-  baseY: number;
   kind: 'video' | 'web';
-  phase: number;
   collected: boolean;
 }
 
-interface Particle {
+interface Cloud {
   x: number;
   y: number;
-  vx: number;
-  vy: number;
-  life: number;
-  maxLife: number;
-  color: string;
-  size: number;
-}
-
-interface FloatingLabel {
-  x: number;
-  y: number;
-  text: string;
-  color: string;
-  life: number;
-  maxLife: number;
-}
-
-interface CeilingWeb {
-  x: number;
-  size: number;
-  depth: number;
+  scale: number;
 }
 
 const STATS_STORAGE_KEY = 'buvaki_spider_game_stats_v1';
-const LOGICAL_WIDTH = 760;
-const LOGICAL_HEIGHT = 240;
-const GROUND_Y = 200;
-const SPIDER_X = 96;
-const SPIDER_RADIUS = 15;
-const GRAVITY = 1750;
-const JUMP_VELOCITY = -635;
+const LOGICAL_WIDTH = 720;
+const LOGICAL_HEIGHT = 200;
+const GROUND_Y = 166;
+const SPIDER_X = 72;
+const SPIDER_HEIGHT = 26;
+const GRAVITY = 1780;
+const JUMP_VELOCITY = -605;
 const BASE_SPEED = 290;
 const MAX_SPEED = 560;
+const PIXEL_COLOR = '#535353';
+const LIGHT_PIXEL = '#d8d8d8';
 
 function readLifetimeStats(): LifetimeStats {
   if (typeof window === 'undefined' || !window.localStorage) {
@@ -94,36 +65,36 @@ function writeLifetimeStats(stats: LifetimeStats): void {
   try {
     window.localStorage.setItem(STATS_STORAGE_KEY, JSON.stringify(stats));
   } catch {
-    // Ignore quota errors
+    // Ignore storage quota errors
   }
 }
 
-function playTone(
+function formatScore(value: number): string {
+  return String(Math.max(0, Math.floor(value))).padStart(5, '0');
+}
+
+function playBeep(
   audioCtxRef: React.MutableRefObject<AudioContext | null>,
-  muted: boolean,
   freqStart: number,
   freqEnd: number,
   duration: number,
-  type: OscillatorType = 'sine',
-  volume = 0.08
+  volume = 0.05
 ): void {
-  if (muted || typeof window === 'undefined') return;
+  if (typeof window === 'undefined') return;
   try {
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext: typeof AudioContext })
         .webkitAudioContext;
     if (!AudioCtx) return;
-    if (!audioCtxRef.current) {
-      audioCtxRef.current = new AudioCtx();
-    }
+    if (!audioCtxRef.current) audioCtxRef.current = new AudioCtx();
     const ctx = audioCtxRef.current;
     if (ctx.state === 'suspended') {
       ctx.resume().catch(() => {});
     }
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = type;
+    osc.type = 'square';
     const now = ctx.currentTime;
     osc.frequency.setValueAtTime(freqStart, now);
     osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + duration);
@@ -138,32 +109,114 @@ function playTone(
   }
 }
 
-function drawMiniWeb(
+// Crisp pixel-art corner cobweb + dangling spider for the idle title view
+const IdleWebSpiderIcon: React.FC = () => (
+  <svg
+    width="64"
+    height="84"
+    viewBox="0 0 32 42"
+    fill="none"
+    shapeRendering="crispEdges"
+    aria-hidden="true"
+    className="select-none"
+  >
+    {/* Corner cobweb frame */}
+    <rect x="0" y="0" width="22" height="1" fill={PIXEL_COLOR} />
+    <rect x="0" y="0" width="1" height="21" fill={PIXEL_COLOR} />
+    {/* Radial strands */}
+    <path
+      d="M1 1 L18 1 M1 1 L17 9 M1 1 L12 18 M1 1 L6 21 M1 1 L21 5"
+      stroke={PIXEL_COLOR}
+      strokeWidth="0.9"
+    />
+    {/* Web arc rungs */}
+    <path
+      d="M6 1 L5 5 L1 6 M11 1 L9 7 L5 11 L1 12 M16 1 L14 8 L9 14 L1 17"
+      stroke={PIXEL_COLOR}
+      strokeWidth="0.85"
+    />
+    {/* Broken silk drop thread */}
+    <rect x="11" y="18" width="1" height="4" fill={PIXEL_COLOR} />
+    <rect x="10" y="22" width="1" height="2" fill={PIXEL_COLOR} />
+    {/* Tiny pixel spider below the broken thread */}
+    <rect x="9" y="30" width="6" height="5" fill={PIXEL_COLOR} />
+    <rect x="10" y="29" width="4" height="1" fill={PIXEL_COLOR} />
+    <rect x="10" y="35" width="4" height="1" fill={PIXEL_COLOR} />
+    {/* Eyes */}
+    <rect x="10" y="32" width="1" height="1" fill="#ffffff" />
+    <rect x="13" y="32" width="1" height="1" fill="#ffffff" />
+    {/* Legs (4 left, 4 right) */}
+    <rect x="7" y="29" width="2" height="1" fill={PIXEL_COLOR} />
+    <rect x="6" y="30" width="1" height="1" fill={PIXEL_COLOR} />
+    <rect x="6" y="31" width="3" height="1" fill={PIXEL_COLOR} />
+    <rect x="5" y="32" width="1" height="1" fill={PIXEL_COLOR} />
+    <rect x="6" y="33" width="3" height="1" fill={PIXEL_COLOR} />
+    <rect x="5" y="34" width="1" height="1" fill={PIXEL_COLOR} />
+    <rect x="7" y="35" width="2" height="1" fill={PIXEL_COLOR} />
+    <rect x="6" y="36" width="1" height="1" fill={PIXEL_COLOR} />
+
+    <rect x="15" y="29" width="2" height="1" fill={PIXEL_COLOR} />
+    <rect x="17" y="30" width="1" height="1" fill={PIXEL_COLOR} />
+    <rect x="15" y="31" width="3" height="1" fill={PIXEL_COLOR} />
+    <rect x="18" y="32" width="1" height="1" fill={PIXEL_COLOR} />
+    <rect x="15" y="33" width="3" height="1" fill={PIXEL_COLOR} />
+    <rect x="18" y="34" width="1" height="1" fill={PIXEL_COLOR} />
+    <rect x="15" y="35" width="2" height="1" fill={PIXEL_COLOR} />
+    <rect x="17" y="36" width="1" height="1" fill={PIXEL_COLOR} />
+  </svg>
+);
+
+function drawPixelCloud(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  scale: number
+): void {
+  const s = Math.max(1, Math.round(scale));
+  ctx.save();
+  ctx.strokeStyle = LIGHT_PIXEL;
+  ctx.lineWidth = 1.25;
+  ctx.beginPath();
+  ctx.moveTo(x, y + 8 * s);
+  ctx.lineTo(x + 36 * s, y + 8 * s);
+  ctx.lineTo(x + 36 * s, y + 4 * s);
+  ctx.lineTo(x + 30 * s, y + 4 * s);
+  ctx.lineTo(x + 28 * s, y + 1 * s);
+  ctx.lineTo(x + 22 * s, y + 1 * s);
+  ctx.lineTo(x + 20 * s, y - 3 * s);
+  ctx.lineTo(x + 12 * s, y - 3 * s);
+  ctx.lineTo(x + 9 * s, y + 1 * s);
+  ctx.lineTo(x + 4 * s, y + 1 * s);
+  ctx.lineTo(x + 2 * s, y + 4 * s);
+  ctx.lineTo(x, y + 4 * s);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawPixelWebPickup(
   ctx: CanvasRenderingContext2D,
   cx: number,
-  cy: number,
-  radius: number,
-  stroke: string,
-  lineWidth = 1.4
+  cy: number
 ): void {
-  const spokes = 6;
+  const r = 10;
+  const spokes = 8;
   ctx.save();
-  ctx.strokeStyle = stroke;
-  ctx.lineWidth = lineWidth;
+  ctx.strokeStyle = PIXEL_COLOR;
+  ctx.lineWidth = 1.1;
   ctx.beginPath();
   for (let i = 0; i < spokes; i++) {
-    const angle = (i / spokes) * Math.PI * 2 - Math.PI / 2;
+    const a = (i / spokes) * Math.PI * 2;
     ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
+    ctx.lineTo(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r));
   }
   ctx.stroke();
-
   for (const ring of [0.45, 0.85]) {
     ctx.beginPath();
     for (let i = 0; i <= spokes; i++) {
-      const angle = (i / spokes) * Math.PI * 2 - Math.PI / 2;
-      const rx = cx + Math.cos(angle) * radius * ring;
-      const ry = cy + Math.sin(angle) * radius * ring;
+      const a = (i / spokes) * Math.PI * 2;
+      const rx = Math.round(cx + Math.cos(a) * r * ring);
+      const ry = Math.round(cy + Math.sin(a) * r * ring);
       if (i === 0) ctx.moveTo(rx, ry);
       else ctx.lineTo(rx, ry);
     }
@@ -172,295 +225,218 @@ function drawMiniWeb(
   ctx.restore();
 }
 
-function drawVideoPickup(
+function drawPixelVideoPickup(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number
 ): void {
-  const w = 26;
-  const h = 19;
-  const r = 5;
+  const w = 22;
+  const h = 15;
   ctx.save();
-  ctx.fillStyle = '#ff235a';
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = PIXEL_COLOR;
+  ctx.lineWidth = 1.4;
   ctx.beginPath();
-  ctx.roundRect(cx - w / 2, cy - h / 2, w, h, r);
+  ctx.roundRect(cx - w / 2, cy - h / 2, w, h, 3);
   ctx.fill();
+  ctx.stroke();
 
   // Play triangle
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = PIXEL_COLOR;
   ctx.beginPath();
-  ctx.moveTo(cx - 3.5, cy - 4.5);
-  ctx.lineTo(cx + 5, cy);
-  ctx.lineTo(cx - 3.5, cy + 4.5);
+  ctx.moveTo(cx - 2.5, cy - 4);
+  ctx.lineTo(cx + 4, cy);
+  ctx.lineTo(cx - 2.5, cy + 4);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
 }
 
-function drawBrokenCable(
+function drawPixelBrokenCable(
   ctx: CanvasRenderingContext2D,
-  obs: Obstacle,
-  time: number
+  obs: Obstacle
 ): void {
+  const x = Math.round(obs.x);
   const base = GROUND_Y;
-  const top = GROUND_Y - obs.height;
-  const cx = obs.x + obs.width / 2;
+  const h = Math.round(obs.height);
+  const top = base - h;
 
   ctx.save();
-  // Ground plate / socket
-  ctx.fillStyle = '#0f0f0f';
-  ctx.beginPath();
-  ctx.roundRect(obs.x - 2, base - 5, obs.width + 4, 5, 2);
-  ctx.fill();
+  ctx.fillStyle = PIXEL_COLOR;
+  ctx.strokeStyle = PIXEL_COLOR;
+  ctx.lineCap = 'square';
+
+  const drawSingleCable = (cx: number, ch: number, lean: number) => {
+    const ctop = base - ch;
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(cx, base);
+    ctx.quadraticCurveTo(cx + lean * 0.4, base - ch * 0.55, cx + lean, ctop + 6);
+    ctx.stroke();
+
+    // Frayed wire strands poking out of the cut cable end
+    const tx = cx + lean;
+    const ty = ctop + 6;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(tx - 1, ty);
+    ctx.lineTo(tx - 4, ty - 7);
+    ctx.moveTo(tx, ty);
+    ctx.lineTo(tx - 1, ty - 8);
+    ctx.moveTo(tx + 1, ty);
+    ctx.lineTo(tx + 3, ty - 7);
+    ctx.moveTo(tx + 2, ty);
+    ctx.lineTo(tx + 6, ty - 4);
+    ctx.stroke();
+  };
 
   if (obs.variant === 0) {
-    // Standing snapped cable bending slightly forward
-    ctx.strokeStyle = '#0f0f0f';
-    ctx.lineWidth = 5;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(cx - 2, base - 3);
-    ctx.quadraticCurveTo(cx - 4, base - obs.height * 0.55, cx + 4, top + 6);
-    ctx.stroke();
-
-    // Frayed copper/red inner strands
-    ctx.lineWidth = 1.6;
-    ctx.strokeStyle = '#ff235a';
-    ctx.beginPath();
-    ctx.moveTo(cx + 4, top + 6);
-    ctx.lineTo(cx + 1, top - 1);
-    ctx.moveTo(cx + 4, top + 6);
-    ctx.lineTo(cx + 8, top);
-    ctx.moveTo(cx + 4, top + 6);
-    ctx.lineTo(cx + 10, top + 5);
-    ctx.stroke();
+    drawSingleCable(x + 8, h, 3);
   } else if (obs.variant === 1) {
-    // Twin broken cable ends
-    ctx.strokeStyle = '#0f0f0f';
-    ctx.lineWidth = 4.5;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(cx - 7, base - 3);
-    ctx.quadraticCurveTo(cx - 10, base - obs.height * 0.5, cx - 5, top + 5);
-    ctx.moveTo(cx + 7, base - 3);
-    ctx.quadraticCurveTo(cx + 10, base - obs.height * 0.6, cx + 5, top + 9);
-    ctx.stroke();
-
-    // Sparks at the tips
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = '#ff235a';
-    ctx.beginPath();
-    ctx.moveTo(cx - 5, top + 5);
-    ctx.lineTo(cx - 9, top - 1);
-    ctx.moveTo(cx - 5, top + 5);
-    ctx.lineTo(cx - 1, top);
-    ctx.moveTo(cx + 5, top + 9);
-    ctx.lineTo(cx + 9, top + 3);
-    ctx.stroke();
+    drawSingleCable(x + 7, h, -3);
+    drawSingleCable(x + 24, Math.max(22, h - 6), 4);
   } else {
-    // Coiled low-wide cable snag
-    ctx.strokeStyle = '#0f0f0f';
-    ctx.lineWidth = 4.5;
-    ctx.lineCap = 'round';
+    drawSingleCable(x + 8, Math.max(22, h - 5), 2);
+    // Low secondary stub
+    ctx.lineWidth = 3.5;
     ctx.beginPath();
-    ctx.moveTo(obs.x + 2, base - 3);
-    ctx.bezierCurveTo(
-      obs.x + 4,
-      top + 4,
-      obs.x + obs.width - 4,
-      top + 4,
-      obs.x + obs.width - 4,
-      top + 12
-    );
+    ctx.moveTo(x + 19, base);
+    ctx.lineTo(x + 20, top + 14);
     ctx.stroke();
-
-    ctx.strokeStyle = '#ff235a';
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.moveTo(obs.x + obs.width - 4, top + 12);
-    ctx.lineTo(obs.x + obs.width + 2, top + 7);
-    ctx.moveTo(obs.x + obs.width - 4, top + 12);
-    ctx.lineTo(obs.x + obs.width + 3, top + 14);
+    ctx.moveTo(x + 20, top + 14);
+    ctx.lineTo(x + 23, top + 9);
+    ctx.moveTo(x + 20, top + 14);
+    ctx.lineTo(x + 17, top + 10);
     ctx.stroke();
   }
 
-  // Subtle flickering spark dot
-  const pulse = Math.sin(time * 14 + obs.sparkPhase);
-  if (pulse > 0.25) {
-    const sy = obs.variant === 2 ? top + 9 : top + 1;
-    const sx = obs.variant === 2 ? obs.x + obs.width + 1 : cx + 3;
-    ctx.fillStyle = '#ff235a';
-    ctx.beginPath();
-    ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
-    ctx.fill();
-  }
   ctx.restore();
 }
 
-function drawSpider(
+function drawPixelSpider(
   ctx: CanvasRenderingContext2D,
   x: number,
-  y: number,
-  runPhase: number,
+  yBottom: number,
+  frame: number,
   isGrounded: boolean,
-  vy: number,
   crashed: boolean
 ): void {
-  // Ground shadow
-  const heightAboveGround = Math.max(0, GROUND_Y - (y + SPIDER_RADIUS));
-  const shadowScale = Math.max(0.32, 1 - heightAboveGround / 140);
-  ctx.save();
-  ctx.fillStyle = 'rgba(15, 15, 15, 0.12)';
-  ctx.beginPath();
-  ctx.ellipse(x, GROUND_Y + 2, 17 * shadowScale, 3.5 * shadowScale, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  // Squash & stretch on jump/fall
-  let scaleX = 1;
-  let scaleY = 1;
-  if (!isGrounded && !crashed) {
-    if (vy < -150) {
-      scaleX = 0.92;
-      scaleY = 1.1;
-    } else if (vy > 200) {
-      scaleX = 1.07;
-      scaleY = 0.94;
-    }
-  }
+  const bx = Math.round(x);
+  const by = Math.round(yBottom - 12);
 
   ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scaleX, scaleY);
+  const stride = !isGrounded || crashed ? 0 : Math.floor(frame) % 2;
 
-  // Subtle silk trail line while airborne
-  if (!isGrounded && !crashed) {
-    ctx.strokeStyle = 'rgba(15, 15, 15, 0.18)';
-    ctx.lineWidth = 1.2;
-    ctx.setLineDash([3, 3]);
-    ctx.beginPath();
-    ctx.moveTo(-6, -4);
-    ctx.lineTo(-28, 12);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
+  const drawLegSet = (
+    legs: ReadonlyArray<{
+      hipX: number;
+      hipY: number;
+      kneeX: number;
+      kneeY: number;
+      footX: number;
+      dir: -1 | 1;
+    }>,
+    color: string,
+    lineWidth: number,
+    phaseOffset: number
+  ) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineWidth;
+    legs.forEach((leg, idx) => {
+      const lifted =
+        !crashed && isGrounded && (idx + stride + phaseOffset) % 2 === 1;
+      const stepY = crashed ? 0 : !isGrounded ? (idx === 0 || idx === 3 ? 2 : 0) : lifted ? 2.5 : 0;
+      const swayX = lifted ? -leg.dir * 1 : !isGrounded && !crashed ? leg.dir * 1 : 0;
+      ctx.beginPath();
+      ctx.moveTo(bx + leg.hipX, by + leg.hipY);
+      ctx.lineTo(bx + leg.kneeX + swayX * 0.5, by + leg.kneeY - (lifted ? 1.5 : 0));
+      ctx.lineTo(bx + leg.footX + swayX, yBottom - stepY);
+      ctx.stroke();
+    });
+  };
 
-  // Draw 8 animated spider legs (4 back/left-side, 4 front/right-side)
-  ctx.strokeStyle = '#0f0f0f';
-  ctx.lineWidth = 2.6;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
+  // Back 4 legs (drawn behind body in slightly lighter tone so all 8 read clearly)
+  const backLegs: ReadonlyArray<{
+    hipX: number;
+    hipY: number;
+    kneeX: number;
+    kneeY: number;
+    footX: number;
+    dir: -1 | 1;
+  }> = [
+    { hipX: -11, hipY: -1, kneeX: -20, kneeY: -1, footX: -24, dir: -1 },
+    { hipX: -6, hipY: 1, kneeX: -13, kneeY: 3, footX: -16, dir: -1 },
+    { hipX: 2, hipY: 1, kneeX: 9, kneeY: 3, footX: 12, dir: 1 },
+    { hipX: 6, hipY: -1, kneeX: 15, kneeY: -1, footX: 19, dir: 1 },
+  ];
+  drawLegSet(backLegs, '#858585', 1.6, 1);
 
-  for (let i = 0; i < 4; i++) {
-    const swing = crashed
-      ? (i % 2 === 0 ? -0.4 : 0.4)
-      : isGrounded
-      ? Math.sin(runPhase + i * 1.45) * 6.5
-      : (i - 1.5) * 3;
-    const baseOffsetX = -10 + i * 6.5;
+  // Abdomen (rear larger pixel oval)
+  ctx.fillStyle = PIXEL_COLOR;
+  ctx.fillRect(bx - 13, by - 7, 13, 9);
+  ctx.fillRect(bx - 11, by - 9, 9, 2);
+  ctx.fillRect(bx - 11, by + 2, 9, 2);
 
-    // Back legs
-    ctx.beginPath();
-    ctx.moveTo(baseOffsetX, 0);
-    ctx.lineTo(baseOffsetX - 5 + swing * 0.5, -11);
-    ctx.lineTo(baseOffsetX - 9 + swing, 11);
-    ctx.stroke();
+  // Head
+  ctx.fillRect(bx, by - 4, 8, 7);
+  ctx.fillRect(bx + 1, by - 6, 5, 2);
 
-    // Front legs slightly offset
-    const frontSwing = crashed
-      ? (i % 2 === 0 ? 0.5 : -0.5)
-      : isGrounded
-      ? Math.sin(runPhase + i * 1.45 + Math.PI) * 6.5
-      : (i - 1.5) * 3.5;
-    ctx.beginPath();
-    ctx.moveTo(baseOffsetX + 2, 2);
-    ctx.lineTo(baseOffsetX + 6 + frontSwing * 0.45, -7);
-    ctx.lineTo(baseOffsetX + 10 + frontSwing, 13);
-    ctx.stroke();
-  }
-
-  // Abdomen (rear slightly bigger circle)
-  ctx.fillStyle = '#0f0f0f';
-  ctx.beginPath();
-  ctx.ellipse(-7, -1, 10, 8.5, -0.1, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Cute head
-  ctx.beginPath();
-  ctx.arc(6, 0, 8.5, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Tiny red-pink hourglass/dot accent on abdomen matching Buvaki brand
-  ctx.fillStyle = '#ff235a';
-  ctx.beginPath();
-  ctx.arc(-9, -3, 2.1, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Eyes
+  // Eye
+  ctx.fillStyle = '#ffffff';
   if (crashed) {
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.6;
-    // Left X eye
-    ctx.beginPath();
-    ctx.moveTo(4, -3.5);
-    ctx.lineTo(8, 0.5);
-    ctx.moveTo(8, -3.5);
-    ctx.lineTo(4, 0.5);
-    // Right X eye
-    ctx.moveTo(9.5, -2.5);
-    ctx.lineTo(12.5, 0.5);
-    ctx.moveTo(12.5, -2.5);
-    ctx.lineTo(9.5, 0.5);
-    ctx.stroke();
+    ctx.fillRect(bx + 4, by - 3, 2, 2);
+    ctx.fillStyle = PIXEL_COLOR;
+    ctx.fillRect(bx + 4, by - 3, 1, 1);
   } else {
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(6, -2, 3.1, 0, Math.PI * 2);
-    ctx.arc(11.3, -1.2, 2.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#0f0f0f';
-    ctx.beginPath();
-    ctx.arc(7, -2, 1.35, 0, Math.PI * 2);
-    ctx.arc(12.1, -1.2, 1.15, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillRect(bx + 4, by - 2, 2, 2);
   }
+
+  // Front 4 legs (animated alternating stride in main pixel color)
+  const frontLegs: ReadonlyArray<{
+    hipX: number;
+    hipY: number;
+    kneeX: number;
+    kneeY: number;
+    footX: number;
+    dir: -1 | 1;
+  }> = [
+    { hipX: -10, hipY: 2, kneeX: -17, kneeY: 2, footX: -20, dir: -1 },
+    { hipX: -5, hipY: 3, kneeX: -10, kneeY: 5, footX: -12, dir: -1 },
+    { hipX: 1, hipY: 3, kneeX: 6, kneeY: 5, footX: 8, dir: 1 },
+    { hipX: 6, hipY: 2, kneeX: 13, kneeY: 2, footX: 16, dir: 1 },
+  ];
+  drawLegSet(frontLegs, PIXEL_COLOR, 1.8, 0);
 
   ctx.restore();
 }
 
 interface OfflineSpiderGameProps {
   onOpenDownloads?: () => void;
-  onRetry: () => void;
+  onRetry?: () => void;
 }
 
-export const OfflineSpiderGame: React.FC<OfflineSpiderGameProps> = ({
-  onOpenDownloads,
-  onRetry,
-}) => {
+export const OfflineSpiderGame: React.FC<OfflineSpiderGameProps> = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
-  const [heroImgFailed, setHeroImgFailed] = useState(false);
 
   const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
   const [score, setScore] = useState(0);
-  const [videosCollected, setVideosCollected] = useState(0);
-  const [webCollected, setWebCollected] = useState(0);
   const [lifetimeStats, setLifetimeStats] = useState<LifetimeStats>(() =>
     readLifetimeStats()
   );
-  const [muted, setMuted] = useState(false);
 
   const gameStateRef = useRef<GameState>('TITLE_MENU');
-  const mutedRef = useRef(false);
-  mutedRef.current = muted;
+  const bestScoreRef = useRef(lifetimeStats.bestScore);
+  bestScoreRef.current = lifetimeStats.bestScore;
 
   const simRef = useRef({
-    spiderY: GROUND_Y - SPIDER_RADIUS,
+    spiderBottom: GROUND_Y,
     vy: 0,
     isGrounded: true,
     jumpBufferTimer: 0,
-    runPhase: 0,
+    legFrame: 0,
     speed: BASE_SPEED,
     distance: 0,
     bonusScore: 0,
@@ -468,41 +444,33 @@ export const OfflineSpiderGame: React.FC<OfflineSpiderGameProps> = ({
     web: 0,
     groundScroll: 0,
     nextObstacleIn: 1.0,
-    nextPickupIn: 1.4,
-    elapsed: 0,
+    nextPickupIn: 0.9,
     obstacles: [] as Obstacle[],
     pickups: [] as Pickup[],
-    particles: [] as Particle[],
-    labels: [] as FloatingLabel[],
-    ceilingWebs: [
-      { x: 140, size: 22, depth: 0.2 },
-      { x: 420, size: 28, depth: 0.16 },
-      { x: 670, size: 20, depth: 0.24 },
-    ] as CeilingWeb[],
+    clouds: [
+      { x: 110, y: 52, scale: 1 },
+      { x: 470, y: 78, scale: 0.9 },
+    ] as Cloud[],
   });
 
   const resetSim = useCallback(() => {
     const s = simRef.current;
-    s.spiderY = GROUND_Y - SPIDER_RADIUS;
+    s.spiderBottom = GROUND_Y;
     s.vy = 0;
     s.isGrounded = true;
     s.jumpBufferTimer = 0;
-    s.runPhase = 0;
+    s.legFrame = 0;
     s.speed = BASE_SPEED;
     s.distance = 0;
     s.bonusScore = 0;
     s.videos = 0;
     s.web = 0;
     s.groundScroll = 0;
-    s.nextObstacleIn = 1.05;
-    s.nextPickupIn = 1.15;
+    s.nextObstacleIn = 0.95;
+    s.nextPickupIn = 0.85;
     s.obstacles = [];
     s.pickups = [];
-    s.particles = [];
-    s.labels = [];
     setScore(0);
-    setVideosCollected(0);
-    setWebCollected(0);
   }, []);
 
   const triggerJump = useCallback(() => {
@@ -513,7 +481,7 @@ export const OfflineSpiderGame: React.FC<OfflineSpiderGameProps> = ({
       setGameState('PLAYING');
       s.vy = JUMP_VELOCITY;
       s.isGrounded = false;
-      playTone(audioCtxRef, mutedRef.current, 260, 520, 0.1, 'triangle', 0.06);
+      playBeep(audioCtxRef, 320, 560, 0.08, 0.045);
       return;
     }
 
@@ -521,13 +489,12 @@ export const OfflineSpiderGame: React.FC<OfflineSpiderGameProps> = ({
       s.vy = JUMP_VELOCITY;
       s.isGrounded = false;
       s.jumpBufferTimer = 0;
-      playTone(audioCtxRef, mutedRef.current, 260, 520, 0.1, 'triangle', 0.06);
+      playBeep(audioCtxRef, 320, 560, 0.08, 0.045);
     } else {
       s.jumpBufferTimer = 0.14;
     }
   }, [resetSim]);
 
-  // Keyboard jump controls
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -548,8 +515,8 @@ export const OfflineSpiderGame: React.FC<OfflineSpiderGameProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [triggerJump]);
 
-  // Main animation & physics loop
   useEffect(() => {
+    if (gameState === 'TITLE_MENU') return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -559,27 +526,10 @@ export const OfflineSpiderGame: React.FC<OfflineSpiderGameProps> = ({
     canvas.width = LOGICAL_WIDTH * dpr;
     canvas.height = LOGICAL_HEIGHT * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = false;
 
     let rafId = 0;
     let lastTime = performance.now();
-
-    const spawnBurst = (x: number, y: number, color: string, count: number) => {
-      const s = simRef.current;
-      for (let i = 0; i < count; i++) {
-        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
-        const spd = 65 + Math.random() * 115;
-        s.particles.push({
-          x,
-          y,
-          vx: Math.cos(angle) * spd,
-          vy: Math.sin(angle) * spd - 35,
-          life: 0,
-          maxLife: 0.36 + Math.random() * 0.2,
-          color,
-          size: 2.2 + Math.random() * 2,
-        });
-      }
-    };
 
     const finishGame = () => {
       const s = simRef.current;
@@ -587,10 +537,7 @@ export const OfflineSpiderGame: React.FC<OfflineSpiderGameProps> = ({
       setGameState('GAME_OVER');
       const finalScore = Math.floor(s.distance * 0.1) + s.bonusScore;
       setScore(finalScore);
-      setVideosCollected(s.videos);
-      setWebCollected(s.web);
-      playTone(audioCtxRef, mutedRef.current, 180, 68, 0.24, 'sawtooth', 0.08);
-      spawnBurst(SPIDER_X + 6, s.spiderY, '#ff235a', 12);
+      playBeep(audioCtxRef, 200, 90, 0.18, 0.055);
 
       setLifetimeStats((prev) => {
         const next: LifetimeStats = {
@@ -598,95 +545,115 @@ export const OfflineSpiderGame: React.FC<OfflineSpiderGameProps> = ({
           totalVideos: prev.totalVideos + s.videos,
           totalWeb: prev.totalWeb + s.web,
         };
+        bestScoreRef.current = next.bestScore;
         writeLifetimeStats(next);
         return next;
       });
+    };
+
+    const spawnArcPickups = (centerX: number) => {
+      const s = simRef.current;
+      // Clean arc of alternating web & video icons matching the minimalist aesthetic
+      const pattern: Array<{ dx: number; dy: number; kind: 'video' | 'web' }> = [
+        { dx: -68, dy: 66, kind: 'web' },
+        { dx: -34, dy: 88, kind: 'video' },
+        { dx: 0, dy: 102, kind: 'web' },
+        { dx: 34, dy: 88, kind: 'web' },
+        { dx: 68, dy: 66, kind: 'video' },
+      ];
+      for (const item of pattern) {
+        s.pickups.push({
+          x: centerX + item.dx,
+          y: GROUND_Y - item.dy,
+          kind: item.kind,
+          collected: false,
+        });
+      }
     };
 
     const frame = (now: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
       const s = simRef.current;
-      s.elapsed += dt;
 
       if (gameStateRef.current === 'PLAYING') {
-        s.speed = Math.min(MAX_SPEED, s.speed + dt * 7.5);
+        s.speed = Math.min(MAX_SPEED, s.speed + dt * 7);
         s.distance += s.speed * dt;
-        s.groundScroll = (s.groundScroll + s.speed * dt) % 44;
-        s.runPhase += dt * (11 + (s.speed - BASE_SPEED) * 0.025);
+        s.groundScroll = (s.groundScroll + s.speed * dt) % 48;
+        s.legFrame += dt * (11 + (s.speed - BASE_SPEED) * 0.02);
 
-        // Physics
         if (s.jumpBufferTimer > 0) s.jumpBufferTimer -= dt;
         s.vy += GRAVITY * dt;
-        s.spiderY += s.vy * dt;
+        s.spiderBottom += s.vy * dt;
 
-        const floorY = GROUND_Y - SPIDER_RADIUS;
-        if (s.spiderY >= floorY) {
-          s.spiderY = floorY;
+        if (s.spiderBottom >= GROUND_Y) {
+          s.spiderBottom = GROUND_Y;
           s.vy = 0;
           s.isGrounded = true;
           if (s.jumpBufferTimer > 0) {
             s.vy = JUMP_VELOCITY;
             s.isGrounded = false;
             s.jumpBufferTimer = 0;
-            playTone(audioCtxRef, mutedRef.current, 260, 520, 0.1, 'triangle', 0.06);
+            playBeep(audioCtxRef, 320, 560, 0.08, 0.045);
           }
         }
 
-        // Ceiling webs parallax
-        for (const w of s.ceilingWebs) {
-          w.x -= s.speed * w.depth * dt;
-          if (w.x < -60) w.x = LOGICAL_WIDTH + 40 + Math.random() * 140;
+        // Clouds
+        for (const c of s.clouds) {
+          c.x -= s.speed * 0.14 * dt;
+          if (c.x < -60) c.x = LOGICAL_WIDTH + 30 + Math.random() * 140;
         }
 
-        // Spawn broken cables
+        // Broken cables
         s.nextObstacleIn -= dt;
         if (s.nextObstacleIn <= 0) {
           const variant = Math.floor(Math.random() * 3) as 0 | 1 | 2;
           const height =
-            variant === 0 ? 34 + Math.random() * 14 : variant === 1 ? 42 + Math.random() * 12 : 28 + Math.random() * 8;
-          const width = variant === 2 ? 36 : variant === 1 ? 26 : 18;
+            variant === 0
+              ? 30 + Math.random() * 10
+              : variant === 1
+              ? 32 + Math.random() * 10
+              : 26 + Math.random() * 8;
+          const width = variant === 1 ? 32 : variant === 2 ? 24 : 14;
+          const spawnX = LOGICAL_WIDTH + 20;
           s.obstacles.push({
-            x: LOGICAL_WIDTH + 24,
+            x: spawnX,
             width,
             height,
             variant,
-            sparkPhase: Math.random() * 6,
           });
+          if (Math.random() < 0.45 && s.nextPickupIn <= 0.1) {
+            spawnArcPickups(spawnX + width / 2);
+            s.nextPickupIn = 2.6 + Math.random() * 1.4;
+          }
           const minGap = Math.max(0.85, 1.55 - (s.speed - BASE_SPEED) / 500);
           s.nextObstacleIn = minGap + Math.random() * 0.65;
         }
 
-        // Spawn floating valuables (videos & web)
         s.nextPickupIn -= dt;
         if (s.nextPickupIn <= 0) {
-          const kind: 'video' | 'web' = Math.random() < 0.52 ? 'video' : 'web';
-          const baseY = 82 + Math.random() * 54;
+          const singleKind: 'video' | 'web' = Math.random() < 0.5 ? 'video' : 'web';
           s.pickups.push({
-            x: LOGICAL_WIDTH + 40,
-            y: baseY,
-            baseY,
-            kind,
-            phase: Math.random() * Math.PI * 2,
+            x: LOGICAL_WIDTH + 30,
+            y: GROUND_Y - (68 + Math.random() * 34),
+            kind: singleKind,
             collected: false,
           });
-          s.nextPickupIn = 1.45 + Math.random() * 1.15;
+          s.nextPickupIn = 1.6 + Math.random() * 1.1;
         }
 
-        // Move & collide obstacles
-        const spiderLeft = SPIDER_X - 11;
-        const spiderRight = SPIDER_X + 11;
-        const spiderBottom = s.spiderY + SPIDER_RADIUS - 3;
-
+        // Cable collision
+        const spiderLeft = SPIDER_X - 10;
+        const spiderRight = SPIDER_X + 7;
         for (const obs of s.obstacles) {
           obs.x -= s.speed * dt;
           const obsLeft = obs.x + 3;
           const obsRight = obs.x + obs.width - 3;
-          const obsTop = GROUND_Y - obs.height + 5;
+          const obsTop = GROUND_Y - obs.height + 6;
           if (
             spiderRight > obsLeft &&
             spiderLeft < obsRight &&
-            spiderBottom > obsTop
+            s.spiderBottom > obsTop
           ) {
             finishGame();
             break;
@@ -694,295 +661,153 @@ export const OfflineSpiderGame: React.FC<OfflineSpiderGameProps> = ({
         }
         s.obstacles = s.obstacles.filter((o) => o.x + o.width > -40);
 
-        // Move & collect pickups
+        // Valuables pickup
+        const spiderCenterY = s.spiderBottom - SPIDER_HEIGHT * 0.5;
         for (const p of s.pickups) {
           p.x -= s.speed * dt;
-          p.y = p.baseY + Math.sin(s.elapsed * 4.2 + p.phase) * 5;
           if (!p.collected) {
             const dx = SPIDER_X - p.x;
-            const dy = s.spiderY - p.y;
-            if (dx * dx + dy * dy < 30 * 30) {
+            const dy = spiderCenterY - p.y;
+            if (dx * dx + dy * dy < 28 * 28) {
               p.collected = true;
               if (p.kind === 'video') {
                 s.videos += 1;
                 s.bonusScore += 25;
-                setVideosCollected(s.videos);
-                spawnBurst(p.x, p.y, '#ff235a', 8);
-                s.labels.push({
-                  x: p.x,
-                  y: p.y - 10,
-                  text: '+25',
-                  color: '#ff235a',
-                  life: 0,
-                  maxLife: 0.65,
-                });
-                playTone(audioCtxRef, mutedRef.current, 520, 880, 0.12, 'sine', 0.08);
+                playBeep(audioCtxRef, 560, 840, 0.09, 0.045);
               } else {
                 s.web += 1;
                 s.bonusScore += 15;
-                setWebCollected(s.web);
-                spawnBurst(p.x, p.y, '#525252', 7);
-                s.labels.push({
-                  x: p.x,
-                  y: p.y - 10,
-                  text: '+15',
-                  color: '#0f0f0f',
-                  life: 0,
-                  maxLife: 0.65,
-                });
-                playTone(audioCtxRef, mutedRef.current, 660, 1020, 0.09, 'triangle', 0.06);
+                playBeep(audioCtxRef, 680, 960, 0.07, 0.035);
               }
             }
           }
         }
         s.pickups = s.pickups.filter((p) => !p.collected && p.x > -40);
 
-        const nextScore = Math.floor(s.distance * 0.1) + s.bonusScore;
-        setScore(nextScore);
-      } else if (gameStateRef.current === 'TITLE_MENU') {
-        s.runPhase += dt * 4.5;
+        setScore(Math.floor(s.distance * 0.1) + s.bonusScore);
       }
 
-      // Particles & floating score labels
-      for (const pt of s.particles) {
-        pt.life += dt;
-        pt.x += pt.vx * dt;
-        pt.y += pt.vy * dt;
-        pt.vy += 320 * dt;
-      }
-      s.particles = s.particles.filter((pt) => pt.life < pt.maxLife);
-
-      for (const lb of s.labels) {
-        lb.life += dt;
-        lb.y -= 36 * dt;
-      }
-      s.labels = s.labels.filter((lb) => lb.life < lb.maxLife);
-
-      // Render crisp Buvaki canvas
+      // Render pure minimalist white canvas
       ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-      ctx.fillStyle = '#fafafa';
+      ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-      // Subtle background ceiling webs
-      for (const w of s.ceilingWebs) {
-        ctx.save();
-        ctx.strokeStyle = 'rgba(15, 15, 15, 0.08)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(w.x, 0);
-        ctx.lineTo(w.x, 22);
-        ctx.stroke();
-        drawMiniWeb(ctx, w.x, 22 + w.size * 0.5, w.size * 0.5, 'rgba(15, 15, 15, 0.09)', 1);
-        ctx.restore();
+      // Subtle clouds
+      for (const c of s.clouds) {
+        drawPixelCloud(ctx, Math.round(c.x), Math.round(c.y), c.scale);
       }
 
-      // Ground hairline & scrolling ticks
-      ctx.strokeStyle = 'rgba(15, 15, 15, 0.2)';
-      ctx.lineWidth = 1.5;
+      // Crisp horizontal ground track + subtle scrolling floor pebbles
+      ctx.strokeStyle = PIXEL_COLOR;
+      ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(0, GROUND_Y);
       ctx.lineTo(LOGICAL_WIDTH, GROUND_Y);
       ctx.stroke();
 
-      ctx.strokeStyle = 'rgba(15, 15, 15, 0.14)';
-      ctx.lineWidth = 1.5;
-      for (let gx = -s.groundScroll; gx < LOGICAL_WIDTH; gx += 44) {
-        ctx.beginPath();
-        ctx.moveTo(gx, GROUND_Y + 9);
-        ctx.lineTo(gx + 10, GROUND_Y + 9);
-        ctx.moveTo(gx + 22, GROUND_Y + 15);
-        ctx.lineTo(gx + 26, GROUND_Y + 15);
-        ctx.stroke();
+      ctx.fillStyle = '#999999';
+      for (let gx = -Math.round(s.groundScroll); gx < LOGICAL_WIDTH; gx += 48) {
+        ctx.fillRect(gx + 6, GROUND_Y + 5, 4, 1);
+        ctx.fillRect(gx + 19, GROUND_Y + 8, 2, 1);
+        ctx.fillRect(gx + 34, GROUND_Y + 4, 6, 1);
       }
 
-      // Pickups
+      // Valuables (webs & video icons)
       for (const p of s.pickups) {
         if (p.kind === 'video') {
-          drawVideoPickup(ctx, p.x, p.y);
+          drawPixelVideoPickup(ctx, p.x, p.y);
         } else {
-          drawMiniWeb(ctx, p.x, p.y, 12, '#0f0f0f', 1.45);
+          drawPixelWebPickup(ctx, p.x, p.y);
         }
       }
 
       // Broken cables
       for (const obs of s.obstacles) {
-        drawBrokenCable(ctx, obs, s.elapsed);
+        drawPixelBrokenCable(ctx, obs);
       }
 
-      // Spider
-      drawSpider(
+      // Running pixel spider
+      drawPixelSpider(
         ctx,
         SPIDER_X,
-        s.spiderY,
-        s.runPhase,
+        s.spiderBottom,
+        s.legFrame,
         s.isGrounded,
-        s.vy,
         gameStateRef.current === 'GAME_OVER'
       );
-
-      // Burst particles
-      for (const pt of s.particles) {
-        const alpha = Math.max(0, 1 - pt.life / pt.maxLife);
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.fillStyle = pt.color;
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-
-      // Floating pickup labels
-      ctx.save();
-      ctx.font = '700 12px system-ui, -apple-system, sans-serif';
-      ctx.textAlign = 'center';
-      for (const lb of s.labels) {
-        const alpha = Math.max(0, 1 - lb.life / lb.maxLife);
-        ctx.globalAlpha = alpha;
-        ctx.fillStyle = lb.color;
-        ctx.fillText(lb.text, lb.x, lb.y);
-      }
-      ctx.restore();
 
       rafId = requestAnimationFrame(frame);
     };
 
     rafId = requestAnimationFrame(frame);
-    return () => {
-      cancelAnimationFrame(rafId);
-    };
-  }, []);
+    return () => cancelAnimationFrame(rafId);
+  }, [gameState]);
+
+  const highScore = Math.max(lifetimeStats.bestScore, score);
 
   return (
-    <div className="w-full max-w-3xl mx-auto py-8 sm:py-10 flex flex-col items-center">
-      {/* Falling Spider Illustration */}
-      <div className="w-56 sm:w-64 aspect-[4/3] flex items-center justify-center mb-1">
-        {!heroImgFailed ? (
-          <img
-            src={spiderFallImg}
-            alt="Spider falling from a broken web"
-            onError={() => setHeroImgFailed(true)}
-            className="w-full h-full object-contain mix-blend-multiply select-none pointer-events-none"
-          />
-        ) : (
-          <svg
-            viewBox="0 0 120 90"
-            className="w-40 h-32 text-[#0f0f0f]"
-            aria-hidden="true"
-          >
-            <line x1="60" y1="0" x2="60" y2="26" stroke="#999" strokeWidth="2" />
-            <circle cx="60" cy="56" r="14" fill="currentColor" />
-            <circle cx="55" cy="53" r="3" fill="#fff" />
-            <circle cx="65" cy="53" r="3" fill="#fff" />
-            <circle cx="56" cy="53" r="1.2" fill="#0f0f0f" />
-            <circle cx="66" cy="53" r="1.2" fill="#0f0f0f" />
-          </svg>
-        )}
-      </div>
-
-      <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#0f0f0f] text-center">
-        You are offline
-      </h1>
-      <p className="mt-1.5 text-sm text-[#606060] text-center max-w-md leading-relaxed">
-        No internet connection right now. Jump over broken cables and grab videos and web while you wait—or open your saved downloads.
-      </p>
-
-      {/* Primary Offline Actions */}
-      <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-        {onOpenDownloads && (
-          <button
-            type="button"
-            onClick={onOpenDownloads}
-            className="h-10 px-5 rounded-[10px] bg-[#0f0f0f] hover:bg-[#272727] text-white text-sm font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap"
-          >
-            <HardDriveDownload className="w-4 h-4" />
-            <span>Open Downloads</span>
-          </button>
-        )}
+    <div className="w-full flex-1 flex flex-col justify-center bg-white">
+      {gameState === 'TITLE_MENU' ? (
         <button
           type="button"
-          onClick={onRetry}
-          className="h-10 px-5 rounded-[10px] bg-[#f2f2f2] hover:bg-[#e5e5e5] text-[#0f0f0f] text-sm font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+          onClick={triggerJump}
+          className="w-full max-w-[720px] mx-auto px-4 py-16 text-left focus:outline-none cursor-pointer group"
+          aria-label="Press space or click to play"
         >
-          <RefreshCw className="w-4 h-4" />
-          <span>Retry</span>
+          <div className="max-w-[360px] mx-auto sm:ml-[18%]">
+            <IdleWebSpiderIcon />
+            <h1 className="mt-5 text-[24px] font-medium tracking-[-0.015em] text-[#202124] leading-tight">
+              Press space to play
+            </h1>
+            <p className="mt-2.5 text-[12px] tracking-[0.04em] text-[#757575] uppercase">
+              You are offline
+            </p>
+          </div>
         </button>
-      </div>
+      ) : (
+        <div className="w-full max-w-[720px] mx-auto px-4 py-8">
+          {/* Minimal Chrome-Dino style score header */}
+          <div className="flex items-center justify-end gap-3 text-[13px] font-mono font-semibold tracking-[0.08em] text-[#535353] tabular-nums select-none mb-1">
+            <span>HI {formatScore(highScore)}</span>
+            <span className="text-[#202124]">{formatScore(score)}</span>
+          </div>
 
-      {/* Quiet Unboxed HUD Bar */}
-      <div className="mt-8 w-full flex flex-wrap items-center justify-between gap-3 px-1 pb-2 text-xs text-[#606060] tabular-nums">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          <span className="font-semibold text-[#0f0f0f]">Score {score}</span>
-          <span aria-hidden="true">·</span>
-          <span>Best {lifetimeStats.bestScore}</span>
-          <span aria-hidden="true">·</span>
-          <span>
-            Videos <strong className="text-[#ff235a] font-semibold">{videosCollected}</strong>
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            Web <strong className="text-[#0f0f0f] font-semibold">{webCollected}</strong>
-          </span>
-        </div>
+          <div className="relative w-full select-none touch-manipulation">
+            <canvas
+              ref={canvasRef}
+              onPointerDown={triggerJump}
+              role="application"
+              aria-label="Offline spider jumping game. Press Space, Up Arrow, or tap to jump over broken cables and collect videos and web."
+              className="block w-full h-auto cursor-pointer"
+            />
 
-        <div className="flex items-center gap-3">
-          <span className="hidden sm:inline text-[#888888]">
-            Total collected: {lifetimeStats.totalVideos} videos · {lifetimeStats.totalWeb} web
-          </span>
-          <button
-            type="button"
-            onClick={() => setMuted((m) => !m)}
-            aria-label={muted ? 'Unmute game sound' : 'Mute game sound'}
-            className="p-1.5 rounded-[8px] hover:bg-[#f2f2f2] text-[#0f0f0f] transition-colors"
-          >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          </button>
-        </div>
-      </div>
+            {gameState === 'GAME_OVER' && (
+              <div className="absolute inset-x-0 top-5 flex flex-col items-center justify-center pointer-events-none">
+                <p className="text-[14px] font-mono font-semibold tracking-[0.22em] text-[#535353] uppercase">
+                  Game Over
+                </p>
+                <button
+                  type="button"
+                  onClick={triggerJump}
+                  aria-label="Play again"
+                  className="pointer-events-auto mt-3 w-9 h-9 rounded-full bg-[#f2f2f2] hover:bg-[#e5e5e5] text-[#535353] flex items-center justify-center transition-colors"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+          </div>
 
-      {/* 2D Spider Cable-Runner Canvas */}
-      <div className="relative w-full rounded-[14px] overflow-hidden border border-[#0f0f0f]/10 bg-[#fafafa] select-none touch-manipulation">
-        <canvas
-          ref={canvasRef}
-          onPointerDown={triggerJump}
-          role="application"
-          aria-label="Offline spider jumping game. Press Space, Up Arrow, or tap to jump over broken cables and collect videos and web."
-          className="block w-full h-auto cursor-pointer"
-        />
-
-        {gameState === 'TITLE_MENU' && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#fafafa]/70 backdrop-blur-[1px] px-4 text-center">
-            <button
-              type="button"
-              onClick={triggerJump}
-              className="h-10 px-5 rounded-[10px] bg-[#0f0f0f] hover:bg-[#272727] text-white text-sm font-medium inline-flex items-center gap-2 transition-colors shadow-sm"
-            >
-              <Play className="w-4 h-4 fill-white" />
-              <span>Play</span>
-            </button>
-            <p className="mt-2.5 text-xs text-[#606060]">
-              Press Space, ↑, or tap to jump
+          <div className="mt-4">
+            <p className="text-[20px] font-medium tracking-[-0.015em] text-[#202124]">
+              {gameState === 'GAME_OVER' ? 'Press space to restart' : 'Press space to play'}
+            </p>
+            <p className="mt-2 text-[12px] tracking-[0.04em] text-[#757575] uppercase">
+              You are offline
             </p>
           </div>
-        )}
-
-        {gameState === 'GAME_OVER' && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#fafafa]/85 backdrop-blur-[1px] px-4 text-center">
-            <p className="text-base font-bold text-[#0f0f0f]">Zapped by a cable</p>
-            <p className="mt-1 text-xs text-[#606060] tabular-nums">
-              Score {score} · Videos +{videosCollected} · Web +{webCollected}
-            </p>
-            <button
-              type="button"
-              onClick={triggerJump}
-              className="mt-4 h-9 px-4 rounded-[10px] bg-[#0f0f0f] hover:bg-[#272727] text-white text-sm font-medium inline-flex items-center gap-2 transition-colors"
-            >
-              <RotateCcw className="w-4 h-4" />
-              <span>Play again</span>
-            </button>
-          </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 };
