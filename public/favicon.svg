@@ -1,9 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
-  <rect width="120" height="120" rx="26" fill="#ffffff"/>
-  <g transform="translate(10, 10)">
-    <path d="M 14 28 L 14 14 L 28 14 M 72 14 L 86 14 L 86 28 M 14 72 L 14 86 L 28 86 M 72 86 L 86 86 L 86 72" fill="none" stroke="#ff235a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
-    <rect x="24" y="24" width="52" height="52" rx="4" fill="none" stroke="#ff235a" stroke-width="5"/>
-    <path d="M 31 36.5 L 69 36.5 M 31 45.5 L 59 45.5 M 31 54.5 L 65 54.5 M 31 63.5 L 51 63.5" fill="none" stroke="#ff659c" stroke-width="4" stroke-linecap="round"/>
-    <path d="M 43 36.8 C 43 35.2 44.8 34.2 46.2 35.1 L 66.8 48.3 C 68.1 49.1 68.1 50.9 66.8 51.7 L 46.2 64.9 C 44.8 65.8 43 64.8 43 63.2 Z" fill="none" stroke="#ff235a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <path
+    d="M 9.8 25.5 L 9.8 14.5 Q 9.8 9.8 14.5 9.8 L 25.5 9.8 M 74.5 9.8 L 85.5 9.8 Q 90.2 9.8 90.2 14.5 L 90.2 25.5 M 9.8 74.5 L 9.8 85.5 Q 9.8 90.2 14.5 90.2 L 25.5 90.2 M 74.5 90.2 L 85.5 90.2 Q 90.2 90.2 90.2 85.5 L 90.2 74.5"
+    fill="none"
+    stroke="#fe1860"
+    stroke-width="5.6"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <rect x="18.75" y="18.75" width="62.5" height="62.5" rx="7.25" fill="#fe1860"/>
+  <path
+    d="M 37.5 36.8 C 37.5 32.5 42.1 29.9 45.8 32.1 L 65.1 45.3 C 68.5 47.4 68.5 52.6 65.1 54.7 L 45.8 67.9 C 42.1 70.1 37.5 67.5 37.5 63.2 Z"
+    fill="#ffffff"
+  />
 </svg>

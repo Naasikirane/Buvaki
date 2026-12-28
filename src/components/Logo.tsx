@@ -6,6 +6,33 @@ interface LogoProps {
   className?: string;
 }
 
+export const BuvakiMark: React.FC<{ className?: string }> = ({ className = 'w-full h-full' }) => (
+  <svg
+    viewBox="0 0 100 100"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    aria-hidden="true"
+  >
+    {/* Four outer viewfinder corner brackets */}
+    <path
+      d="M 9.8 25.5 L 9.8 14.5 Q 9.8 9.8 14.5 9.8 L 25.5 9.8 M 74.5 9.8 L 85.5 9.8 Q 90.2 9.8 90.2 14.5 L 90.2 25.5 M 9.8 74.5 L 9.8 85.5 Q 9.8 90.2 14.5 90.2 L 25.5 90.2 M 74.5 90.2 L 85.5 90.2 Q 90.2 90.2 90.2 85.5 L 90.2 74.5"
+      fill="none"
+      stroke="#fe1860"
+      strokeWidth="5.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    {/* Solid rounded square with transparent rounded play cutout */}
+    <path
+      fillRule="evenodd"
+      clipRule="evenodd"
+      fill="#fe1860"
+      d="M 26 18.75 H 74 A 7.25 7.25 0 0 1 81.25 26 V 74 A 7.25 7.25 0 0 1 74 81.25 H 26 A 7.25 7.25 0 0 1 18.75 74 V 26 A 7.25 7.25 0 0 1 26 18.75 Z M 37.5 36.8 C 37.5 32.5 42.1 29.9 45.8 32.1 L 65.1 45.3 C 68.5 47.4 68.5 52.6 65.1 54.7 L 45.8 67.9 C 42.1 70.1 37.5 67.5 37.5 63.2 Z"
+    />
+  </svg>
+);
+
 export const Logo: React.FC<LogoProps> = ({
   size = 'md',
   showText = true,
@@ -18,57 +45,24 @@ export const Logo: React.FC<LogoProps> = ({
     xl: { icon: 'w-20 h-20', text: 'text-4xl', gap: 'gap-3.5' },
   };
 
-  const activeSize = (typeof size === 'string' && sizeMap[size]) ? sizeMap[size] : sizeMap.sm;
+  const activeSize =
+    typeof size === 'string' && sizeMap[size] ? sizeMap[size] : sizeMap.sm;
 
   return (
     <div className={`inline-flex items-center ${activeSize.gap} select-none ${className}`}>
-      {/* Pink Viewfinder / Play Icon */}
-      <div className={`relative flex items-center justify-center shrink-0 ${activeSize.icon}`}>
-        <svg
-          viewBox="0 0 100 100"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-          className="w-full h-full transform transition-all duration-300 hover:scale-105"
-        >
-          <path
-            d="M 14 28 L 14 14 L 28 14 M 72 14 L 86 14 L 86 28 M 14 72 L 14 86 L 28 86 M 72 86 L 86 86 L 86 72"
-            fill="none"
-            stroke="#ff235a"
-            strokeWidth="6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <rect
-            x="24"
-            y="24"
-            width="52"
-            height="52"
-            rx="4"
-            fill="none"
-            stroke="#ff235a"
-            strokeWidth="5"
-          />
-          <path
-            d="M 31 36.5 L 69 36.5 M 31 45.5 L 59 45.5 M 31 54.5 L 65 54.5 M 31 63.5 L 51 63.5"
-            fill="none"
-            stroke="#ff659c"
-            strokeWidth="4"
-            strokeLinecap="round"
-          />
-          <path
-            d="M 43 36.8 C 43 35.2 44.8 34.2 46.2 35.1 L 66.8 48.3 C 68.1 49.1 68.1 50.9 66.8 51.7 L 46.2 64.9 C 44.8 65.8 43 64.8 43 63.2 Z"
-            fill="none"
-            stroke="#ff235a"
-            strokeWidth="5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+      <div
+        className={`relative flex items-center justify-center shrink-0 ${activeSize.icon}`}
+        style={
+          typeof size === 'number' ? { width: size, height: size } : undefined
+        }
+      >
+        <BuvakiMark className="w-full h-full transform transition-transform duration-300 hover:scale-105" />
       </div>
 
-      {/* Brand Typography */}
       {showText && (
-        <span className={`font-['Ubuntu',sans-serif] font-bold tracking-tight ${activeSize.text} leading-none drop-shadow-xs`}>
+        <span
+          className={`font-['Ubuntu',sans-serif] font-bold tracking-tight ${activeSize.text} leading-none drop-shadow-xs`}
+        >
           buvaki
         </span>
       )}

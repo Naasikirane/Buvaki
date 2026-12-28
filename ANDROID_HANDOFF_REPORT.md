@@ -67,8 +67,7 @@ Enable offline Firestore persistence (default on Android, or configure explicit 
 | Background / Surface | `#FFFFFF` | Primary canvas, cards, top app bar |
 | Primary Ink | `#0F0F0F` | Titles, active tab underline, primary CTA (`Follow`, `Publish`) |
 | Secondary / Muted Ink | `#606060` | Metadata, view counts, timestamps, inactive tabs |
-| Brand Crimson / Pink | `#FF235A` | Logo viewfinder & play icon, scrubber bar, active highlight border |
-| Brand Accent Rose | `#FF659C` | Inner logo horizontal scanlines, subtle decorative accents |
+| Brand Crimson / Pink | `#FE1860` | Logo viewfinder & solid rounded play square, scrubber bar, active highlight border |
 | Subtle Surface Pill | `#F2F2F2` | Action buttons (Like, Save, Offline, Share), `History` / `Downloads` chips |
 | Border / Divider | `#E5E5E5` | Input outlines, thin horizontal separators |
 | Offline Pixel Dark | `#535353` | Monochrome pixel spider, cables, clouds, score text |
@@ -80,14 +79,13 @@ Enable offline Firestore persistence (default on Android, or configure explicit 
 - **Offline Game Counter:** Crisp monospace pixel font (`HI 00000  00000`)
 
 ### Exact Logo Vector Path (Convert to Android `VectorDrawable` `100×100`)
-Source: `src/components/Logo.tsx`
-- Viewfinder corners (`stroke="#ff235a"`, `strokeWidth="6"`, round cap/join):  
-  `M 14 28 L 14 14 L 28 14 M 72 14 L 86 14 L 86 28 M 14 72 L 14 86 L 28 86 M 72 86 L 86 86 L 86 72`
-- Outer frame rect (`x="24" y="24" width="52" height="52" rx="4"`, `stroke="#ff235a"`, `strokeWidth="5"`)
-- Inner scanlines (`stroke="#ff659c"`, `strokeWidth="4"`, round cap):  
-  `M 31 36.5 L 69 36.5 M 31 45.5 L 59 45.5 M 31 54.5 L 65 54.5 M 31 63.5 L 51 63.5`
-- Play triangle (`stroke="#ff235a"`, `strokeWidth="5"`, round cap/join):  
-  `M 43 36.8 C 43 35.2 44.8 34.2 46.2 35.1 L 66.8 48.3 C 68.1 49.1 68.1 50.9 66.8 51.7 L 46.2 64.9 C 44.8 65.8 43 64.8 43 63.2 Z`
+Source: `src/components/Logo.tsx` (`BuvakiMark`) & `public/favicon.svg`
+- Outer viewfinder corner brackets (`stroke="#fe1860"`, `strokeWidth="5.6"`, round cap/join):  
+  `M 9.8 25.5 L 9.8 14.5 Q 9.8 9.8 14.5 9.8 L 25.5 9.8 M 74.5 9.8 L 85.5 9.8 Q 90.2 9.8 90.2 14.5 L 90.2 25.5 M 9.8 74.5 L 9.8 85.5 Q 9.8 90.2 14.5 90.2 L 25.5 90.2 M 74.5 90.2 L 85.5 90.2 Q 90.2 90.2 90.2 85.5 L 90.2 74.5`
+- Solid rounded square with transparent play cutout (`fill="#fe1860"`, `fillType="evenOdd"`):  
+  `M 26 18.75 H 74 A 7.25 7.25 0 0 1 81.25 26 V 74 A 7.25 7.25 0 0 1 74 81.25 H 26 A 7.25 7.25 0 0 1 18.75 74 V 26 A 7.25 7.25 0 0 1 26 18.75 Z M 37.5 36.8 C 37.5 32.5 42.1 29.9 45.8 32.1 L 65.1 45.3 C 68.5 47.4 68.5 52.6 65.1 54.7 L 45.8 67.9 C 42.1 70.1 37.5 67.5 37.5 63.2 Z`
+- Master 2048×2048 transparent PNG: `public/assets/aistudio/Gemini_Generated_Image_528705db6b0bc186_bfe7476a.png`
+
 
 ### Existing Brand & Sticker Assets in Web Repo
 Reuse these directly inside Android `res/` or `assets/`:
